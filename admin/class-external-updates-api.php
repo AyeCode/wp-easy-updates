@@ -52,6 +52,30 @@ class External_Updates_API {
 		return is_string( $token ) ? $token : '';
 	}
 
+	/**
+	 * The token requests are made with. On a network whose main site is on the v3 channel that is the main site's
+	 * token from every site: the plugins (and the update offers) are shared, so a check started on another site of
+	 * the network must get the same v3 answers.
+	 *
+	 * @since 2.0.2
+	 */
+	public static function request_token() {
+		if ( is_multisite() && ! is_main_site() ) {
+			$state = External_Updates_V3::get_state();
+			if ( 'v3' === $state['channel'] ) {
+				$main  = get_main_site_id();
+				$token = get_blog_option( $main, 'ayecode_connect_site_token', '' );
+				if ( ! $token ) {
+					$token = get_blog_option( $main, self::OPTION_TOKEN, '' );
+				}
+				if ( is_string( $token ) && '' !== $token ) {
+					return $token;
+				}
+			}
+		}
+		return self::get_token();
+	}
+
 	public static function set_token( $token ) {
 		if ( is_string( $token ) && strlen( $token ) >= 32 ) {
 			update_option( self::OPTION_TOKEN, sanitize_text_field( $token ), false );
@@ -72,7 +96,7 @@ class External_Updates_API {
 	 */
 	public static function request( $path, array $body, $with_token = true ) {
 		$headers = array( 'Content-Type' => 'application/json', 'Accept' => 'application/json', 'User-Agent' => 'WP Easy Updates/' . WP_EASY_UPDATES_VERSION . '; ' . home_url() );
-		$token   = $with_token ? self::get_token() : '';
+		$token   = $with_token ? self::request_token() : '';
 		if ( $token ) {
 			$headers['Authorization'] = 'Bearer ' . $token;
 		}
@@ -138,6 +162,10 @@ class External_Updates_API {
 		if ( ! empty( $data['site']['token'] ) ) {
 			self::set_token( $data['site']['token'] );
 		}
+		// The API only says which channel the site is on when the request carried its token.
+		if ( isset( $data['site']['v3'] ) && '' !== self::request_token() ) {
+			External_Updates_V3::set_state( $data['site']['v3'] );
+		}
 		$out = new stdClass();
 		foreach ( $data['packages'] as $slug => $info ) {
 			if ( ! is_string( $slug ) || '' === $slug || "\0" === $slug[0] || ! is_array( $info ) ) {
@@ -145,7 +173,33 @@ class External_Updates_API {
 			}
 			$out->{$slug} = (object) $info;
 		}
-		return $out;
+		return External_Updates_V3::guard_entries( $out );
+	}
+
+	/**
+	 * v3 beta channel: how this site stands (what would update to v3, what has no v3 version yet, requirements).
+	 * Changes nothing.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param array $body plugins (file => v, a, id), php, wp
+	 * @return array|WP_Error
+	 */
+	public static function v3_check( array $body ) {
+		return self::request( '/v1/connect/v3/check', $body );
+	}
+
+	/**
+	 * v3 beta channel: move this site to the v3 channel. A refusal is a WP_Error (api_error) with the API's message
+	 * and, as its data, the whole body: error code plus the check.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param array $body as v3_check()
+	 * @return array|WP_Error
+	 */
+	public static function v3_switch( array $body ) {
+		return self::request( '/v1/connect/v3/switch', $body );
 	}
 
 	/**
@@ -172,7 +226,7 @@ class External_Updates_API {
 	 */
 	public static function download_link( $item_id, $license = '', $beta = false ) {
 		$body = array( 'url' => home_url(), 'item_id' => (int) $item_id );
-		if ( $license && ! self::get_token() ) {
+		if ( $license && ! self::request_token() ) {
 			$body['license'] = $license;
 		}
 		if ( $beta ) {
