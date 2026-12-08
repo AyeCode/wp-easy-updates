@@ -73,6 +73,10 @@ Yes, this will work as normal, for github the info will be limited to the releas
 
 = 2.0.2 - TBD =
 * The account address in an update error is a link that opens in a new tab - CHANGED
+* AyeCode v3 beta channel: a site that has been allowed the beta can move to v3 from the AyeCode Connect settings screen (Connect 2 and Connect 3), in three steps: check, confirm, switch. It is one way - ADDED
+* On the v3 channel the free cores (GeoDirectory, UsersWP, GetPaid, BlockStrap) update from api.ayecode.io instead of WordPress.org, and a plugin with no v3 version yet is held: no update is offered for it until its v3 version is released - ADDED
+* The first update of a plugin to v3 is never installed by background auto-updates; later v3 updates follow the site's own setting - ADDED
+* Sites on the stable channel are not changed - INFO
 
 = 2.0.1 - 2026-11-05 =
 * A failed AyeCode update now says why (licence not activated on this site, expired, disabled) instead of always asking for a licence key - FIXED
