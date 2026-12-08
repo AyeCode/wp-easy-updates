@@ -87,6 +87,15 @@ class External_Updates_Admin {
 	private $package_error = '';
 
 	/**
+	 * True when $package_error is the whole story and nothing about licence keys should follow it: a plugin held on
+	 * the v3 channel, or a v3 channel plugin with no licence at all (the free cores).
+	 *
+	 * @since 2.0.2
+	 * @var bool
+	 */
+	private $package_error_plain = false;
+
+	/**
 	 * Core's no_package string per upgrader, before update_errors() adds to it, so a bulk update can show each
 	 * item's own reason.
 	 *
@@ -782,6 +791,12 @@ class External_Updates_Admin {
 		}
 		$this->version_info_cache[ $type ] = array();
 
+		// v3 channel: keep the list of this site's AyeCode plugins current before it is used below.
+		if ( 'plugin' === $type ) {
+			External_Updates_V3::maybe_refresh_items();
+		}
+		$v3 = External_Updates_V3::is_v3();
+
 		$sources = $this->get_packages_for_update_by_src( $type );
 
 		if ( ! empty( $sources ) ) {
@@ -810,6 +825,12 @@ class External_Updates_Admin {
 			}
 
 			foreach ( $sources as $src => $packages ) {
+				// On the v3 channel the API is the only source for AyeCode packages: the product domains only know
+				// the version 2 line, which must not be offered there.
+				if ( $v3 && External_Updates_API::is_ours( $src ) ) {
+					continue;
+				}
+
 				if ( $api_done && External_Updates_API::is_ours( $src ) ) {
 					$packages = array_diff_key( $packages, $api_answered );
 					if ( empty( $packages ) ) {
@@ -920,6 +941,11 @@ class External_Updates_Admin {
 				}
 				$update_packages[ $key ] = $package;
 			}
+		}
+
+		// v3 channel: the AyeCode plugins without update headers (the free cores) are managed through the API too.
+		if ( 'theme' !== $type ) {
+			$update_packages = External_Updates_V3::add_packages( $update_packages, $packages );
 		}
 
 		return $update_packages;
@@ -1045,6 +1071,11 @@ class External_Updates_Admin {
 
 				return self::unserialize_response( $request ); // already keyed by slug for both shapes
 			}
+		}
+
+		// v3 channel: no fall back to the product domain, which only knows the version 2 line.
+		if ( External_Updates_API::is_ours( $_src ) && External_Updates_V3::is_v3() ) {
+			return false;
 		}
 
 		$request = wp_remote_post( $_src, array(
@@ -1281,6 +1312,7 @@ class External_Updates_Admin {
 		}
 
 		$update_array = $this->get_packages_for_update( $type );
+		$v3           = External_Updates_V3::is_v3();
 
 		foreach ( $version_info as $name => $package_info ) {
 			if ( empty( $package_info ) || ! is_object( $package_info ) || ! isset( $update_array[ $name ] ) ) {
@@ -1288,6 +1320,29 @@ class External_Updates_Admin {
 			}
 
 			$current_version = isset( $update_array[ $name ]['version'] ) ? (string) $update_array[ $name ]['version'] : '';
+
+			// v3 channel, AyeCode package: only an entry that says it is the v3 build (or the stable build of a product
+			// that runs beside v3) is offered. A held one (no v3 build yet) never is, and for a plugin WordPress.org
+			// also knows (the free cores) our entry replaces WordPress.org's in `no_update` as well as in `response`.
+			$v3_ours = $v3 && ! empty( $update_array[ $name ]['Update URL'] ) && External_Updates_API::is_ours( $update_array[ $name ]['Update URL'] );
+			$v3_item = $v3_ours && 'plugin' === $type && ! empty( $update_array[ $name ]['exup_v3'] );
+
+			if ( $v3_ours ) {
+				foreach ( array( 'icons', 'banners' ) as $field ) {
+					if ( isset( $package_info->{$field} ) ) {
+						$package_info->{$field} = self::safe_unserialize( $package_info->{$field} );
+					}
+				}
+
+				if ( ! External_Updates_V3::can_offer( $package_info ) ) {
+					unset( $_transient_data->response[ $name ] );
+					if ( $v3_item ) {
+						$_transient_data->no_update[ $name ] = External_Updates_V3::no_update_entry( $name, $package_info, $current_version );
+					}
+					$_transient_data->checked[ $name ] = $current_version;
+					continue;
+				}
+			}
 
 			// check for upgrade notice info
 			if ( isset( $package_info->upgrade_notice_raw ) && is_string( $package_info->upgrade_notice_raw ) && $package_info->upgrade_notice_raw != '' && ! isset( $package_info->upgrade_notice ) ) {
@@ -1314,6 +1369,14 @@ class External_Updates_Admin {
 			// If plugin param missing then add it.
 			if ( $type == 'plugin' && empty( $package_info->plugin ) ) {
 				$package_info->plugin = $name;
+			}
+
+			if ( $v3_item ) {
+				if ( isset( $_transient_data->response[ $name ] ) ) {
+					unset( $_transient_data->no_update[ $name ] );
+				} else {
+					$_transient_data->no_update[ $name ] = External_Updates_V3::no_update_entry( $name, $package_info, $current_version );
+				}
 			}
 
 			$_transient_data->checked[ $name ] = $current_version;
@@ -1346,6 +1409,10 @@ class External_Updates_Admin {
 			$request_url = '';
 		}
 		$plugins     = $this->get_packages_for_update( 'plugin' );
+
+		// v3 channel: a free core is asked for by its folder (as WordPress.org names it) or by its plugin file.
+		$asked = $slug;
+		$slug  = External_Updates_V3::plugin_for_slug( $slug, $plugins );
 
 		if ( ! array_key_exists( $slug, $plugins ) && ! $request_url ) {
 			return $data;
@@ -1392,6 +1459,21 @@ class External_Updates_Admin {
 
 		if ( ! is_object( $data ) ) {
 			return $data;
+		}
+
+		if ( External_Updates_V3::is_v3() && isset( $data->v3_build ) ) {
+			// v3 channel: a product with no v3 build yet cannot be installed. Say so instead of "no package".
+			if ( 'held' === $data->v3_build && ! array_key_exists( $slug, $plugins ) ) {
+				return new WP_Error( 'v3_no_build', External_Updates_V3::no_build_message( isset( $data->name ) && is_string( $data->name ) && '' !== $data->name ? $data->name : $slug ) );
+			}
+
+			// Asked for by folder: answer as WordPress.org would, with that slug and a version to compare.
+			if ( $asked !== $slug ) {
+				$data->slug = $asked;
+				if ( ! isset( $data->version ) && isset( $data->new_version ) ) {
+					$data->version = $data->new_version;
+				}
+			}
 		}
 
 		// An install from this screen downloads in the same request: remember which item its API link is for.
@@ -1613,18 +1695,35 @@ class External_Updates_Admin {
 	 * @return array
 	 */
 	public function fresh_package_options( $options ) {
-		$this->package_error = '';
+		$this->package_error       = '';
+		$this->package_error_plain = false;
 
 		if ( ! is_array( $options ) ) {
 			return $options;
 		}
 
-		$no_package = empty( $options['package'] );
-		if ( ! $no_package && ! External_Updates_API::is_api_package( $options['package'] ) ) {
-			return $options;
+		$extra = isset( $options['hook_extra'] ) && is_array( $options['hook_extra'] ) ? $options['hook_extra'] : array();
+
+		// v3 channel: a plugin that updates through the API there but has no update headers (the free cores).
+		$v3_item = false;
+		if ( ! empty( $extra['plugin'] ) && is_string( $extra['plugin'] ) && External_Updates_V3::is_v3() ) {
+			$v3_packages = $this->get_packages_for_update( 'plugin' );
+			$v3_item     = ! empty( $v3_packages[ $extra['plugin'] ]['exup_v3'] );
 		}
 
-		$extra   = isset( $options['hook_extra'] ) && is_array( $options['hook_extra'] ) ? $options['hook_extra'] : array();
+		$no_package = empty( $options['package'] );
+		if ( ! $no_package && ! External_Updates_API::is_api_package( $options['package'] ) ) {
+			if ( ! $v3_item ) {
+				return $options;
+			}
+
+			// Such a plugin is only ever downloaded from the API. Any other package (an offer WordPress.org made
+			// before the switch) is dropped here, so its version 2 zip cannot be installed over a v3 site.
+			$options['package']        = '';
+			$no_package                = true;
+			$this->package_error       = __( 'This site is on the AyeCode v3 beta, so this plugin only updates from the AyeCode update server, which could not be reached. Please try again later.', 'external-updates' );
+			$this->package_error_plain = true;
+		}
 		$item_id = 0;
 		$license = '';
 		$beta    = false;
@@ -1660,11 +1759,17 @@ class External_Updates_Admin {
 		$package = External_Updates_API::download_link( $item_id, $license, $beta );
 
 		if ( ! is_wp_error( $package ) ) {
-			$options['package'] = $package;
+			$options['package']        = $package;
+			$this->package_error       = '';
+			$this->package_error_plain = false;
 		} elseif ( 'api_error' === $package->get_error_code() ) {
 			// A refusal from the API (403/404) carries a message written for the customer. Transport and token
 			// errors do not, so those keep the generic text.
 			$this->package_error = (string) $package->get_error_message();
+
+			// v3 channel: "no v3 version yet" (409 v3_no_build) has nothing to do with a licence key.
+			$refusal                   = $package->get_error_data();
+			$this->package_error_plain = $v3_item || ( is_array( $refusal ) && isset( $refusal['error'] ) && 'v3_no_build' === $refusal['error'] );
 		}
 
 		return $options;
@@ -1772,6 +1877,10 @@ class External_Updates_Admin {
 			$where = $network
 				? wp_sprintf( __( 'Plugins > %s > Licence key (on the main site)', 'external-updates' ), $name )
 				: wp_sprintf( __( 'Plugins > %s > Licence key', 'external-updates' ), $name );
+		}
+
+		if ( '' !== $this->package_error && $this->package_error_plain ) {
+			return self::link_our_urls( esc_html( $this->package_error ) );
 		}
 
 		if ( '' !== $this->package_error ) {
