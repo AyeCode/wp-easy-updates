@@ -909,7 +909,9 @@ class External_Updates_Admin {
 
 		if ( null === $this->core_info ) {
 			$this->core_info = false;
-			$cores           = External_Updates_V3::stable_cores();
+			// Off until api.ayecode.io holds stable 2.x builds of the free cores: until then every answer is empty, and
+			// the extra request would double the update checks of every v2 site for nothing.
+			$cores = apply_filters( 'wp_easy_updates_api_core_fixes', false ) ? External_Updates_V3::stable_cores() : array();
 			if ( $cores && ! External_Updates_API::is_down() ) {
 				$this->core_info = External_Updates_API::check_updates( $cores, false );
 			}

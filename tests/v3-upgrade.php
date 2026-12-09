@@ -81,6 +81,14 @@ $api = function ( $cores ) use ( &$answer, $entry, $link, $GD, $UWP, $INV, $BS )
 	$answer = array( 'code' => 200, 'body' => array( 'packages' => $packages, 'site' => array( 'id' => 7, 'v3' => array( 'eligible' => false, 'channel' => 'stable', 'channel_at' => null ) ) ) );
 };
 
+/* ---- 0. The API core request is off by default (no 2.x core builds there yet) ---- */
+$state( 'stable' ); $items( array() );
+$api( array( $GD => '2.9.9' ) );
+$t = $run( array( $GD => '2.9.0' ) );
+$core_asked = array_filter( $ayecode(), function ( $h ) { return false !== strpos( wp_json_encode( $h['body'] ), '9000002' ); } );
+$chk( 'stable, default: no core request to the API, WordPress.org offer kept', ! $core_asked && '2.9.0' === $t->response[ $GD ]->new_version, count( $core_asked ) . ' requests' );
+add_filter( 'wp_easy_updates_api_core_fixes', '__return_true' ); // the rest of the core offer tests run with it on
+
 /* ---- 1. Stable site: WordPress.org's 3.x offers for the cores are dropped ---- */
 $state( 'stable' ); $items( array() );
 $api( array() );
@@ -371,6 +379,7 @@ $chk( 'update_plugin: a plugin that is not installed is a failure with a message
 remove_filter( 'wp_easy_updates_v3_cores', $cores_filter );
 remove_filter( 'wp_die_handler', $die ); remove_filter( 'wp_die_ajax_handler', $die ); remove_filter( 'wp_doing_ajax', '__return_true' );
 remove_filter( 'pre_http_request', $spy, 10 );
+remove_filter( 'wp_easy_updates_api_core_fixes', '__return_true' );
 update_option( 'active_plugins', $before['active'] );
 foreach ( array_keys( $fake ) as $slug ) { if ( is_dir( "$dir/$slug" ) ) { $fs = new WP_Filesystem_Direct( null ); $fs->delete( "$dir/$slug", true ); } }
 $fs = new WP_Filesystem_Direct( null ); $fs->delete( $tmp, true );
