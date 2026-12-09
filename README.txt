@@ -73,9 +73,12 @@ Yes, this will work as normal, for github the info will be limited to the releas
 
 = 2.0.2 - TBD =
 * The account address in an update error is a link that opens in a new tab - CHANGED
-* AyeCode v3 beta channel: a site that has been allowed the beta can move to v3 from the AyeCode Connect settings screen (Connect 2 and Connect 3), in three steps: check, confirm, switch. It is one way - ADDED
+* AyeCode v3 beta channel: a site that has been allowed the beta can check itself for v3 from the AyeCode Connect settings screen (Connect 2 and Connect 3) and move to v3 from the upgrade screen. It is one way - ADDED
 * On the v3 channel the free cores (GeoDirectory, UsersWP, GetPaid, BlockStrap) update from api.ayecode.io instead of WordPress.org, and a plugin with no v3 version yet is held: no update is offered for it until its v3 version is released - ADDED
 * The first update of a plugin to v3 is never installed by background auto-updates; later v3 updates follow the site's own setting - ADDED
+* Upgrade to version 3 screen (admin page ayecode-v3-upgrade, in the network admin on multisite): shows what will update to v3, what must be deactivated first and the PHP and WordPress requirements, asks for a backup tick, then switches the site and updates the cores first and the add-ons after, one plugin per request, with a progress list, a report and a retry for any that failed. Plugins that were active stay active - ADDED
+* On a site that is not on the v3 channel, WordPress.org's offers of version 3 or higher for GeoDirectory, UsersWP, GetPaid and BlockStrap are hidden, so the upgrade screen is the only way up. Offers inside version 2 are not touched - ADDED
+* On a site that is not on the v3 channel, the four cores are also asked about at api.ayecode.io, so version 2 fixes can still arrive after WordPress.org has moved to version 3. The API's version is only used when it is a 2.x version newer than both the installed one and WordPress.org's offer, and an empty answer changes nothing - ADDED
 * Sites on the stable channel are not changed - INFO
 
 = 2.0.1 - 2026-11-05 =

@@ -11,7 +11,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
 global $wp_filter;
 $admin = null;
 foreach ( $wp_filter['upgrader_package_options']->callbacks as $prio => $cbs ) { foreach ( $cbs as $cb ) { if ( is_array( $cb['function'] ) && $cb['function'][0] instanceof External_Updates_Admin ) { $admin = $cb['function'][0]; } } }
-$V = 'External_Updates_V3';
+$V = 'External_Updates_V3'; $U = 'External_Updates_V3_Upgrade';
 $chk( 'found the WPEU admin instance and the v3 class', $admin && class_exists( $V ) );
 
 $GD = 'geodirectory/geodirectory.php'; $UWP = 'userswp/userswp.php';
@@ -312,7 +312,7 @@ $state( 'stable', true );
 $card = $V::get_card();
 $chk( 'card: shown when eligible, with the title and one button', false !== strpos( $card, 'AyeCode v3 beta' ) && false !== strpos( $card, 'Check this site' ) && 1 === substr_count( $card, '<button' ) && false !== strpos( $card, 'one-way upgrade' ) );
 $chk( 'card: carries its nonce and AJAX address, no data-refresh while fresh', false !== strpos( $card, 'data-nonce="' . wp_create_nonce( 'exup-v3' ) . '"' ) && false !== strpos( $card, 'admin-ajax.php' ) && false === strpos( $card, 'data-refresh' ) );
-$chk( 'card: no hard-coded colours or inline styles', ! preg_match( '/style=|#[0-9a-f]{3,6}\b|bg-white|bg-light|text-dark/i', $card . $V::view_check( $check_body ) . $V::view_confirm() . $V::view_status( $V::get_card_data() ) ) );
+$chk( 'card: no hard-coded colours or inline styles', ! preg_match( '/style=|#[0-9a-f]{3,6}\b|bg-white|bg-light|text-dark/i', $card . $V::view_check( $check_body ) . $V::view_status( $V::get_card_data() ) ) );
 $use_token = false;
 $chk( 'card: not shown without a site token', '' === $V::get_card() );
 $use_token = true;
@@ -331,26 +331,25 @@ $chk( 'check view: the three groups', false !== strpos( $html, 'Will update to v
 $chk( 'check view: API text is escaped', false === strpos( $html, '<script>' ) && false === strpos( $html, '<b>Users' ) && false !== strpos( $html, '&lt;b&gt;Users&lt;/b&gt;WP' ) && false === strpos( $html, 'alert(1)<' ) );
 $chk( 'check view: an active plugin with no v3 version gets a Deactivate button, an inactive one does not', 1 === substr_count( $html, 'data-exup-v3-step="deactivate"' ) && false !== strpos( $html, 'data-plugin="' . $UWP . '"' ) && false !== strpos( $html, 'Inactive, nothing to do' ) );
 $chk( 'check view: says the features are unavailable until the v3 version arrives as an update', false !== strpos( $html, 'will be unavailable on this site until their v3 version is released' ) && false !== strpos( $html, 'normal update' ) );
-$chk( 'check view: blockers shown, Continue disabled, no confirmation step', false !== strpos( $html, 'Deactivate this plugin first' ) && (bool) preg_match( '/data-exup-v3-show="confirm" disabled/', $html ) && false === strpos( $html, 'exup-v3-step-confirm' ) && false !== strpos( $html, 'Check again' ) );
+$chk( 'check view: blockers shown, the upgrade button disabled and no link to the upgrade screen', false !== strpos( $html, 'Deactivate this plugin first' ) && (bool) preg_match( '/<button type="button" class="btn btn-primary" disabled>Upgrade to version 3</', $html ) && false === strpos( $html, 'ayecode-v3-upgrade' ) && false !== strpos( $html, 'Check again' ) );
 $chk( 'check view: the quiet line for unchanged plugins', false !== strpos( $html, 'Not affected: WP Easy Updates.' ) );
 $ok_body = array_merge( $check_body, array( 'can_switch' => true, 'blockers' => array(), 'missing' => array( $check_body['missing'][1] ) ) );
 $html = $V::view_check( $ok_body );
-$chk( 'check view, can switch: Continue enabled and the confirmation is there', (bool) preg_match( '/data-exup-v3-show="confirm">/', $html ) && false !== strpos( $html, 'exup-v3-step-confirm d-none' ) );
-$chk( 'confirmation: the warning, a required checkbox and a disabled switch button', false !== strpos( $html, 'This cannot be undone.' ) && false !== strpos( $html, 'Restoring a full backup is the only way back.' ) && false !== strpos( $html, 'I have a full backup and understand this is one-way' ) && (bool) preg_match( '/data-exup-v3-step="switch" disabled>Switch this site to v3 beta</', $html ) );
+$chk( 'check view, can switch: the button is a link to the upgrade screen', (bool) preg_match( '/<a class="btn btn-primary" href="[^"]*page=ayecode-v3-upgrade">Upgrade to version 3</', $html ) && false === strpos( $html, 'exup-v3-step-confirm' ) );
 $fail_body = array_merge( $ok_body, array( 'can_switch' => false, 'requirements' => array( array( 'id' => 'php', 'name' => 'PHP', 'required' => '9.9', 'current' => PHP_VERSION, 'pass' => false ), $check_body['requirements'][1] ), 'blockers' => array( array( 'code' => 'v3_requirements_failed', 'message' => 'v3 needs PHP 9.9 or newer.' ) ) ) );
 $html = $V::view_check( $fail_body );
-$chk( 'check view, requirement failed: Fail shown, no Continue button at all', false !== strpos( $html, '>Fail<' ) && false !== strpos( $html, '>Pass<' ) && false === strpos( $html, 'data-exup-v3-show="confirm"' ) && false === strpos( $html, 'exup-v3-step-confirm' ) && false !== strpos( $html, 'v3 needs PHP 9.9 or newer.' ) );
+$chk( 'check view, requirement failed: Fail shown, no upgrade button at all', false !== strpos( $html, '>Fail<' ) && false !== strpos( $html, '>Pass<' ) && false === strpos( $html, 'Upgrade to version 3' ) && false !== strpos( $html, 'v3 needs PHP 9.9 or newer.' ) );
 $html = $V::view_check( array_merge( $ok_body, array( 'can_switch' => true, 'requirements' => $fail_body['requirements'] ) ) );
-$chk( 'check view: can_switch from the API never overrides a failed requirement', false === strpos( $html, 'exup-v3-step-confirm' ) );
+$chk( 'check view: can_switch from the API never overrides a failed requirement', false === strpos( $html, 'Upgrade to version 3' ) );
 
 $local = function () { return '1'; }; $live = function () { return '0'; };
 add_filter( 'pre_option_ayecode_connect_local_site', $local );
-$chk( 'a site AyeCode Connect flags as local does not look live', ! $V::looks_live() && false === strpos( $V::view_confirm(), 'This looks like a live site.' ) );
+$chk( 'a site AyeCode Connect flags as local does not look live', ! $V::looks_live() && false === strpos( $U::view_confirm(), 'This looks like a live site.' ) );
 remove_filter( 'pre_option_ayecode_connect_local_site', $local );
 add_filter( 'pre_option_ayecode_connect_local_site', $live );
 $home = function () { return 'https://www.example.org'; };
 add_filter( 'pre_option_home', $home );
-$chk( 'a production site on a public host looks live, and the confirmation says so', $V::looks_live() && false !== strpos( $V::view_confirm(), 'This looks like a live site.' ) );
+$chk( 'a production site on a public host looks live, and the confirmation says so', $V::looks_live() && false !== strpos( $U::view_confirm(), 'This looks like a live site.' ) );
 $env = getenv( 'WP_ENVIRONMENT_TYPE' );
 remove_filter( 'pre_option_home', $home );
 foreach ( array( 'http://localhost/v2', 'https://shop.test', 'http://192.168.1.20' ) as $u ) { $hf = function () use ( $u ) { return $u; }; add_filter( 'pre_option_home', $hf ); $chk( 'not live: ' . $u, ! $V::looks_live() ); remove_filter( 'pre_option_home', $hf ); }
@@ -373,29 +372,37 @@ $ajax = function ( $post ) use ( $V ) {
 	$json = json_decode( $out, true );
 	return is_array( $json ) ? $json : array( 'raw' => $out );
 };
-$nonce = wp_create_nonce( 'exup-v3' );
+$ajaxu = function ( $post ) use ( $U ) {
+	$_POST = $post; $_REQUEST = $post;
+	ob_start();
+	try { $U::ajax(); } catch ( Exception $e ) { } // phpcs:ignore
+	$out = ob_get_clean(); $_POST = array(); $_REQUEST = array();
+	$json = json_decode( $out, true );
+	return is_array( $json ) ? $json : array( 'raw' => $out );
+};
+$nonce = wp_create_nonce( 'exup-v3' ); $nonce_u = wp_create_nonce( 'exup-v3-upgrade' );
 $state( 'stable', true ); $hits = array();
-$r = $ajax( array( 'step' => 'switch', 'confirm' => 1 ) );
-$chk( 'AJAX: no nonce, nothing happens', empty( $r['success'] ) && ! $hits && ! $V::is_v3() );
-$r = $ajax( array( 'step' => 'switch', 'confirm' => 1, 'security' => 'wrong' ) );
-$chk( 'AJAX: wrong nonce, nothing happens', empty( $r['success'] ) && ! $hits );
+$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1 ) );
+$chk( 'AJAX upgrade: no nonce, nothing happens', empty( $r['success'] ) && ! $hits && ! $V::is_v3() );
+$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1, 'security' => 'wrong' ) );
+$chk( 'AJAX upgrade: wrong nonce, nothing happens', empty( $r['success'] ) && ! $hits );
 wp_set_current_user( 0 );
-$r = $ajax( array( 'step' => 'switch', 'confirm' => 1, 'security' => $nonce ) );
-$chk( 'AJAX: a user who cannot update plugins is refused before anything else', isset( $r['success'] ) && false === $r['success'] && ! $hits );
-wp_set_current_user( $admin_id ); $nonce = wp_create_nonce( 'exup-v3' );
-$r = $ajax( array( 'step' => 'switch', 'security' => $nonce ) );
-$chk( 'AJAX switch: needs the backup confirmation', false === $r['success'] && ! $hits && false !== strpos( $r['data']['message'], 'full backup' ) );
+$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1, 'security' => $nonce_u ) );
+$chk( 'AJAX upgrade: a user who cannot update plugins is refused before anything else', isset( $r['success'] ) && false === $r['success'] && ! $hits );
+wp_set_current_user( $admin_id ); $nonce = wp_create_nonce( 'exup-v3' ); $nonce_u = wp_create_nonce( 'exup-v3-upgrade' );
+$r = $ajaxu( array( 'step' => 'start', 'security' => $nonce_u ) );
+$chk( 'AJAX start: needs the backup confirmation', false === $r['success'] && ! $hits && false !== strpos( $r['data']['message'], 'backup first' ) );
 $answer = array( 'code' => 200, 'body' => $check_body );
 $r = $ajax( array( 'step' => 'check', 'security' => $nonce ) );
 $chk( 'AJAX check: returns the check view', ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'Will update to v3' ) && 1 === count( $to( '/v1/connect/v3/check' ) ) );
 foreach ( array( 'v3_not_eligible' => 403, 'v3_nothing_ready' => 409, 'v3_requirements_failed' => 409, 'v3_active_missing' => 409 ) as $code => $status ) {
 	$answer = array( 'code' => $status, 'body' => array( 'error' => $code, 'message' => 'Refused <i>because</i> ' . $code ) + $check_body );
-	$r = $ajax( array( 'step' => 'switch', 'confirm' => 1, 'security' => $nonce ) );
-	$chk( "AJAX switch refused ($code): its message, escaped, above the refreshed lists", ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'Refused &lt;i&gt;because&lt;/i&gt; ' . $code ) && false !== strpos( $r['data']['html'], 'Will update to v3' ) && ! $V::is_v3() );
+	$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1, 'security' => $nonce_u ) );
+	$chk( "AJAX start refused ($code): its message, escaped, above the refreshed lists", ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'Refused &lt;i&gt;because&lt;/i&gt; ' . $code ) && false !== strpos( $r['data']['html'], 'Will update to v3' ) && ! $V::is_v3() );
 }
 $answer = array( 'code' => 401, 'body' => array( 'error' => 'unauthorized', 'message' => 'no' ) );
-$r = $ajax( array( 'step' => 'switch', 'confirm' => 1, 'security' => $nonce ) );
-$chk( 'AJAX switch, token rejected: says to reconnect', ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'connect it again' ) && ! $V::is_v3() );
+$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1, 'security' => $nonce_u ) );
+$chk( 'AJAX start, token rejected: says to reconnect', ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'connect it again' ) && ! $V::is_v3() );
 $fail = function () { return new WP_Error( 'http_request_failed', 'timed out' ); };
 add_filter( 'pre_http_request', $fail, 20 );
 $r = $ajax( array( 'step' => 'check', 'security' => $nonce ) );
@@ -405,7 +412,7 @@ delete_option( 'exup_api_down_until' );
 $r = $ajax( array( 'step' => 'deactivate', 'plugin' => 'hello.php', 'security' => $nonce ) );
 $chk( 'AJAX deactivate: only a plugin the check listed as having no v3 version', false === $r['success'] );
 $r = $ajax( array( 'step' => 'nonsense', 'security' => $nonce ) );
-$chk( 'AJAX: unknown step refused', false === $r['success'] );
+$chk( 'AJAX upgrade: unknown step refused', false === $r['success'] );
 
 // The accepted switch: mirror v3, then a forced update check so the offers appear. Core's own request is answered by the mock.
 $active_before = get_option( 'active_plugins' );
@@ -418,10 +425,10 @@ $answer = function ( $url, $body ) use ( $check_body, $v3_answer ) {
 $rf = new ReflectionProperty( 'External_Updates_Admin', 'has_plugin_check_run' ); $rf->setAccessible( true ); $rf->setValue( $admin, false );
 $rf = new ReflectionProperty( 'External_Updates_Admin', 'version_info_cache' ); $rf->setAccessible( true ); $rf->setValue( $admin, array() );
 $hits = array();
-$r = $ajax( array( 'step' => 'switch', 'confirm' => 1, 'security' => $nonce ) );
-$chk( 'AJAX switch accepted: the status panel comes back', ! empty( $r['success'] ) && false !== strpos( $r['data']['html'], 'This site is on the v3 beta' ) && $V::is_v3(), isset( $r['raw'] ) ? substr( $r['raw'], 0, 200 ) : '' );
+$r = $ajaxu( array( 'step' => 'start', 'confirm' => 1, 'security' => $nonce_u ) );
+$chk( 'AJAX start accepted: the queue comes back and the mirror is v3', ! empty( $r['success'] ) && isset( $r['data']['queue'] ) && is_array( $r['data']['queue'] ) && $V::is_v3(), isset( $r['raw'] ) ? substr( $r['raw'], 0, 200 ) : '' );
 $t = get_site_transient( 'update_plugins' );
-$chk( 'AJAX switch accepted: a fresh update check ran and the v3 offer for the core is in the transient', $to( '/v1/updates' ) && isset( $t->response[ $GD ] ) && '3.0.0-beta.1' === $t->response[ $GD ]->new_version && false !== strpos( $t->response[ $GD ]->package, 'ch=v3' ) );
+$chk( 'AJAX start accepted: a fresh update check ran and the v3 offer for the core is in the transient', $to( '/v1/updates' ) && isset( $t->response[ $GD ] ) && '3.0.0-beta.1' === $t->response[ $GD ]->new_version && false !== strpos( $t->response[ $GD ]->package, 'ch=v3' ) );
 $chk( 'the switch itself changed no plugin', get_option( 'active_plugins' ) === $active_before && get_plugins()[ $GD ]['Version'] === $gd_v );
 if ( false === $real_transient ) { delete_site_transient( 'update_plugins' ); } else { remove_all_filters( 'pre_set_site_transient_update_plugins' ); set_site_transient( 'update_plugins', $real_transient ); }
 remove_filter( 'wp_doing_ajax', '__return_true' ); remove_filter( 'wp_die_ajax_handler', $die ); remove_filter( 'wp_die_handler', $die );

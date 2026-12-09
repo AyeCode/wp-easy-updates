@@ -60,7 +60,7 @@ wp_set_current_user( (int) current( get_users( array( 'role' => 'administrator',
 $card = $V::get_card();
 $chk( 'the card shows for this site', false !== strpos( $card, 'Check this site' ) );
 $html = $V::view_check( $r );
-$chk( 'check view drawn from the real answer: Continue disabled, Deactivate buttons', (bool) preg_match( '/data-exup-v3-show="confirm" disabled/', $html ) && substr_count( $html, 'data-exup-v3-step="deactivate"' ) === count( $missing_active ) );
+$chk( 'check view drawn from the real answer: upgrade button disabled, Deactivate buttons', (bool) preg_match( '/<button type="button" class="btn btn-primary" disabled>Upgrade to version 3</', $html ) && substr_count( $html, 'data-exup-v3-step="deactivate"' ) === count( $missing_active ) );
 
 /* ---- 2. Switch refused while add-ons with no v3 build are active ---- */
 $s = $V::switch_channel();
@@ -88,7 +88,7 @@ add_filter( 'option_active_plugins', $hide );
 $r = $V::check();
 $chk( 'check with the add-ons inactive: can switch', ! is_wp_error( $r ) && true === $r['can_switch'] && ! $r['blockers'], is_wp_error( $r ) ? $r->get_error_message() : wp_json_encode( $r['blockers'] ) );
 $html = is_wp_error( $r ) ? '' : $V::view_check( $r );
-$chk( 'check view: Continue enabled and the confirmation step present', (bool) preg_match( '/data-exup-v3-show="confirm">/', $html ) && false !== strpos( $html, 'Switch this site to v3 beta' ) );
+$chk( 'check view: the upgrade button links to the upgrade screen', (bool) preg_match( '/<a class="btn btn-primary" href="[^"]*page=ayecode-v3-upgrade">Upgrade to version 3</', $html ) );
 $s = $V::switch_channel();
 $chk( 'switch: accepted and changed', ! is_wp_error( $s ) && ! empty( $s['success'] ) && true === $s['changed'] && 'v3' === $s['channel'], is_wp_error( $s ) ? $s->get_error_message() : '' );
 $st = $V::get_state();

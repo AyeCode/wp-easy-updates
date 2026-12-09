@@ -112,6 +112,7 @@ class External_Updates {
 		 */
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-external-updates-api.php';
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-external-updates-v3.php';
+		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-external-updates-v3-upgrade.php';
 		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-external-updates-admin.php';
 
 		$this->loader = new External_Updates_Loader();
@@ -190,6 +191,11 @@ class External_Updates {
 		$this->loader->add_action( 'plugins_loaded', 'External_Updates_V3', 'register_screen', 20 );
 		$this->loader->add_action( 'wp_ajax_exup_v3', 'External_Updates_V3', 'ajax' );
 		$this->loader->add_filter( 'auto_update_plugin', 'External_Updates_V3', 'auto_update_plugin', 9999, 2 );
+
+		// The upgrade screen (slug ayecode-v3-upgrade) that the card, AyeCode Connect and the update notices lead to.
+		$this->loader->add_action( 'admin_menu', 'External_Updates_V3_Upgrade', 'register_menu' );
+		$this->loader->add_action( 'network_admin_menu', 'External_Updates_V3_Upgrade', 'register_menu' );
+		$this->loader->add_action( 'wp_ajax_' . External_Updates_V3_Upgrade::AJAX, 'External_Updates_V3_Upgrade', 'ajax' );
 
 	}
 	

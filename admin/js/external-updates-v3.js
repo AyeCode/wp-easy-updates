@@ -67,26 +67,7 @@
 		if ( $button.data( 'plugin' ) ) {
 			data.plugin = $button.data( 'plugin' );
 		}
-		if ( 'switch' === data.step ) {
-			data.confirm = $card.find( '.exup-v3-confirm-box' ).is( ':checked' ) ? 1 : 0;
-		}
-
 		send( $card, data, $button );
-	} );
-
-	// Between the check result and the confirmation, both already on the page.
-	$( document ).on( 'click', '.exup-v3 [data-exup-v3-show]', function ( e ) {
-		var $card   = $( this ).closest( '.exup-v3' ),
-			confirm = 'confirm' === $( this ).data( 'exup-v3-show' );
-
-		e.preventDefault();
-		$card.find( '.exup-v3-step-check' ).toggleClass( 'd-none', confirm );
-		$card.find( '.exup-v3-step-confirm' ).toggleClass( 'd-none', ! confirm );
-	} );
-
-	// The switch button needs the backup checkbox.
-	$( document ).on( 'change', '.exup-v3 .exup-v3-confirm-box', function () {
-		$( this ).closest( '.exup-v3' ).find( '.exup-v3-switch' ).prop( 'disabled', ! this.checked );
 	} );
 
 	// A card that has just appeared on the page. A mirror older than ten minutes is confirmed with the API in the

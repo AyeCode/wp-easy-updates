@@ -37,6 +37,20 @@ class External_Updates_V3 {
 	 */
 	const SOURCE = 'https://wpgeodirectory.com/';
 
+	/** The page slug of the upgrade screen. AyeCode Connect links to it, so it must not change. */
+	const UPGRADE_PAGE = 'ayecode-v3-upgrade';
+
+	/**
+	 * The item ids of the free cores in the API (folder => id). They have no "Update ID" header, WordPress.org hosts
+	 * them, and the API answers for them from these ids.
+	 */
+	const CORE_IDS = array(
+		'geodirectory'                   => 9000002,
+		'userswp'                        => 9000003,
+		'invoicing'                      => 9000004,
+		'blockstrap-page-builder-blocks' => 9000005,
+	);
+
 	/** The mirror is refreshed from the card when it is older than this (seconds). */
 	const STATE_TTL = 600;
 
@@ -516,6 +530,154 @@ class External_Updates_V3 {
 		return self::is_major_jump( $installed, $new ) ? false : $update;
 	}
 
+	/* ---------------- stable site: the cores ---------------- */
+
+	/**
+	 * True if an update offer comes from WordPress.org: its package is on downloads.wordpress.org or its id is a
+	 * w.org one.
+	 *
+	 * @param object|array $offer An entry of the update transient's `response`.
+	 * @return bool
+	 */
+	public static function is_wporg_offer( $offer ) {
+		$offer = (array) $offer;
+		$host  = isset( $offer['package'] ) && is_string( $offer['package'] ) ? strtolower( (string) wp_parse_url( $offer['package'], PHP_URL_HOST ) ) : '';
+		$id    = isset( $offer['id'] ) && is_string( $offer['id'] ) ? $offer['id'] : '';
+
+		return 'downloads.wordpress.org' === $host || 0 === strpos( $id, 'w.org/' );
+	}
+
+	/**
+	 * The AyeCode cores installed here below version 3, on a site that is not on the v3 channel. They are the plugins
+	 * whose updates are kept inside version 2: WordPress.org's 3.x offers for them are dropped (the upgrade screen is
+	 * the way up) and 2.x fixes can come from the API.
+	 *
+	 * @return array plugin file => package array for the API (slug, item_id, version, beta, license)
+	 */
+	public static function stable_cores() {
+		if ( self::is_v3() ) {
+			return array();
+		}
+
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$folders = self::core_folders();
+		$found   = array();
+
+		foreach ( get_plugins() as $file => $data ) {
+			$folder = dirname( $file );
+			if ( '.' === $folder || ! isset( self::CORE_IDS[ $folder ] ) || ! in_array( $folder, $folders, true ) ) {
+				continue;
+			}
+			$version = isset( $data['Version'] ) ? (string) $data['Version'] : '';
+			if ( (int) $version >= 3 ) {
+				continue; // a v3 core is the channel's business (installed_v3_cores())
+			}
+			$found[ $file ] = array(
+				'slug'    => $file,
+				'item_id' => self::CORE_IDS[ $folder ],
+				'version' => $version,
+				'beta'    => false,
+				'license' => '',
+			);
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The API's item id of a core on a stable site, for a plugin file; 0 for anything else.
+	 *
+	 * @param string $file
+	 * @return int
+	 */
+	public static function stable_core_id( $file ) {
+		$cores = is_string( $file ) ? self::stable_cores() : array();
+
+		return isset( $cores[ $file ] ) ? $cores[ $file ]['item_id'] : 0;
+	}
+
+	/**
+	 * Stable site: take WordPress.org's offers of version 3 or higher for the cores out of the update transient, so the
+	 * upgrade screen is the only way up on a site WP Easy Updates looks after. Offers inside 2.x stay, and so does
+	 * every other plugin's offer.
+	 *
+	 * @param object $transient The update_plugins transient data.
+	 * @return object
+	 */
+	public static function drop_core_v3_offers( $transient ) {
+		if ( ! is_object( $transient ) || empty( $transient->response ) || ! is_array( $transient->response ) ) {
+			return $transient;
+		}
+
+		foreach ( self::stable_cores() as $file => $core ) {
+			if ( ! isset( $transient->response[ $file ] ) || ! self::is_wporg_offer( $transient->response[ $file ] ) ) {
+				continue;
+			}
+			$offer = (array) $transient->response[ $file ];
+			if ( isset( $offer['new_version'] ) && is_scalar( $offer['new_version'] ) && (int) $offer['new_version'] >= 3 ) {
+				unset( $transient->response[ $file ] );
+			}
+		}
+
+		return $transient;
+	}
+
+	/**
+	 * Stable site: where the API has a 2.x build of a core that is newer than the installed one and newer than the
+	 * WordPress.org offer that was kept (if any), offer the API's. Anything else leaves the transient as it was, so an
+	 * empty, held, 3.x or older answer changes nothing.
+	 *
+	 * @param object       $transient The update_plugins transient data.
+	 * @param object|false $entries   The API's answer for the cores (slug => entry object), as check_updates() returns it.
+	 * @return object
+	 */
+	public static function choose_core_offers( $transient, $entries ) {
+		if ( ! is_object( $transient ) || ! is_object( $entries ) || self::is_v3() ) {
+			return $transient;
+		}
+
+		foreach ( self::stable_cores() as $file => $core ) {
+			$info = isset( $entries->{$file} ) ? $entries->{$file} : null;
+			if ( ! is_object( $info ) || empty( $info->new_version ) || ! is_scalar( $info->new_version ) || empty( $info->package ) || ! External_Updates_API::is_api_package( $info->package ) ) {
+				continue;
+			}
+
+			$new = (string) $info->new_version;
+			if ( (int) $new >= 3 || version_compare( $new, $core['version'], '<=' ) ) {
+				continue; // only 2.x fixes come this way, and only newer ones
+			}
+
+			$kept = isset( $transient->response[ $file ] ) ? (array) $transient->response[ $file ] : array();
+			if ( isset( $kept['new_version'] ) && is_scalar( $kept['new_version'] ) && version_compare( $new, (string) $kept['new_version'], '<=' ) ) {
+				continue; // WordPress.org's offer is as new or newer
+			}
+
+			foreach ( array( 'icons', 'banners' ) as $field ) {
+				if ( isset( $info->{$field} ) ) {
+					$info->{$field} = External_Updates_Admin::safe_unserialize( $info->{$field} );
+				}
+			}
+			unset( $info->sections );
+			$info->plugin = $file;
+			if ( empty( $info->slug ) || $info->slug === $file ) {
+				$info->slug = dirname( $file );
+			}
+
+			if ( ! isset( $transient->response ) || ! is_array( $transient->response ) ) {
+				$transient->response = array();
+			}
+			$transient->response[ $file ] = $info;
+			if ( isset( $transient->no_update[ $file ] ) ) {
+				unset( $transient->no_update[ $file ] );
+			}
+		}
+
+		return $transient;
+	}
+
 	/* ---------------- the card ---------------- */
 
 	/**
@@ -551,6 +713,48 @@ class External_Updates_V3 {
 	}
 
 	/**
+	 * The plugins the last check said have a v3 build and that are still on an older version here, cores first (they
+	 * migrate the data the add-ons then use), then the add-ons in the order the check gave them.
+	 *
+	 * @return array plugin file => snapshot row
+	 */
+	public static function pending_upgrades() {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$items     = self::get_items();
+		$installed = get_plugins();
+		$cores     = array();
+		$rest      = array();
+		$folders   = array_values( self::core_folders() );
+
+		foreach ( $items['plugins'] as $file => $item ) {
+			if ( ! isset( $item['group'] ) || 'ready' !== $item['group'] || ! isset( $installed[ $file ] ) || empty( $item['v3_version'] ) ) {
+				continue;
+			}
+			if ( version_compare( (string) $installed[ $file ]['Version'], (string) $item['v3_version'], '>=' ) ) {
+				continue; // already there
+			}
+
+			$at = array_search( dirname( $file ), $folders, true );
+			if ( false !== $at ) {
+				$cores[ $at ][ $file ] = $item;
+			} else {
+				$rest[ $file ] = $item;
+			}
+		}
+
+		ksort( $cores );
+		$out = array();
+		foreach ( $cores as $group ) {
+			$out += $group;
+		}
+
+		return $out + $rest;
+	}
+
+	/**
 	 * True unless this looks like a local, development or staging site.
 	 *
 	 * @return bool
@@ -575,7 +779,7 @@ class External_Updates_V3 {
 	 * Everything the card shows, without markup, so another screen can draw it its own way.
 	 *
 	 * @return array visible (bool), view (intro|status), state, stale (bool), lost_cores (array), waiting (array of
-	 *               names), updates_url, live (bool)
+	 *               names), pending (names still to update to v3), upgrade_url, updates_url, live (bool)
 	 */
 	public static function get_card_data() {
 		$state = self::get_state();
@@ -600,6 +804,8 @@ class External_Updates_V3 {
 			'stale'       => time() - $state['time'] > self::STATE_TTL,
 			'lost_cores'  => $lost,
 			'waiting'     => $waiting,
+			'pending'     => $on_v3 ? wp_list_pluck( self::pending_upgrades(), 'name' ) : array(),
+			'upgrade_url' => self::upgrade_url(),
 			'updates_url' => is_multisite() ? network_admin_url( 'update-core.php' ) : admin_url( 'update-core.php' ),
 			'live'        => self::looks_live(),
 		);
@@ -762,7 +968,7 @@ class External_Updates_V3 {
 	 * @param string $attrs Extra attributes, already escaped.
 	 * @return string
 	 */
-	protected static function button( $step, $label, $class = 'btn btn-primary', $attrs = '' ) {
+	public static function button( $step, $label, $class = 'btn btn-primary', $attrs = '' ) {
 		return '<button type="button" class="' . esc_attr( $class ) . '" data-exup-v3-step="' . esc_attr( $step ) . '"' . ( $attrs ? ' ' . $attrs : '' ) . '>' . esc_html( $label ) . '</button>';
 	}
 
@@ -816,6 +1022,13 @@ class External_Updates_V3 {
 			$html .= '</ul>';
 		}
 
+		if ( ! empty( $data['pending'] ) ) {
+			$html .= '<div class="alert alert-warning" role="alert"><strong>' . esc_html__( 'The upgrade is not finished', 'external-updates' ) . '</strong>';
+			/* translators: %s: comma separated plugin names */
+			$html .= '<span class="d-block">' . esc_html( sprintf( __( 'These plugins are still on version 2: %s.', 'external-updates' ), implode( ', ', $data['pending'] ) ) ) . '</span>';
+			$html .= '<a class="btn btn-primary mt-2" href="' . esc_url( $data['upgrade_url'] ) . '">' . esc_html__( 'Finish the upgrade', 'external-updates' ) . '</a></div>';
+		}
+
 		$html .= '<p class="mb-0">';
 		$html .= '<a class="btn btn-primary" href="' . esc_url( $data['updates_url'] ) . '">' . esc_html__( 'Go to Updates', 'external-updates' ) . '</a> ';
 		$html .= self::button( 'check', __( 'Check again', 'external-updates' ), 'btn btn-outline-primary' );
@@ -825,13 +1038,15 @@ class External_Updates_V3 {
 	}
 
 	/**
-	 * States 2 and 3: the result of the check, and (hidden until "Continue") the confirmation.
+	 * The lists of a check body (what will update, what has no v3 version yet, the requirements, the blockers), drawn
+	 * for the card and for the upgrade screen alike.
 	 *
 	 * @param array  $check The API's check body (also what a refused switch carries).
 	 * @param string $error A message to show above the result (a refusal).
-	 * @return string
+	 * @return array html, can_switch (bool, the API allows it and nothing here contradicts it), failed (bool, a
+	 *               requirement fails), ready (rows), active (rows that block the switch)
 	 */
-	public static function view_check( $check, $error = '' ) {
+	public static function check_lists( $check, $error = '' ) {
 		$rows = array( 'ready' => array(), 'missing' => array(), 'unchanged' => array() );
 		foreach ( array_keys( $rows ) as $group ) {
 			if ( ! empty( $check[ $group ] ) && is_array( $check[ $group ] ) ) {
@@ -870,7 +1085,7 @@ class External_Updates_V3 {
 		$can_switch = ! empty( $check['can_switch'] ) && ! $failed && empty( $active );
 		// Plain rows that take their colours from the screen, so they read the same in light and dark colour modes.
 		$item       = 'd-flex justify-content-between align-items-center border-bottom py-2';
-		$html       = '<div class="exup-v3-step-check">';
+		$html       = '';
 
 		if ( '' !== $error ) {
 			$html .= '<div class="alert alert-danger" role="alert">' . esc_html( $error ) . '</div>';
@@ -950,53 +1165,57 @@ class External_Updates_V3 {
 			$html .= '</div>';
 		}
 
+		return array(
+			'html'       => $html,
+			'can_switch' => $can_switch,
+			'failed'     => $failed,
+			'ready'      => $rows['ready'],
+			'active'     => $active,
+		);
+	}
+
+	/**
+	 * State 2: the result of the check. Moving on is the upgrade screen's job: the button here only leads to it.
+	 *
+	 * @param array  $check The API's check body.
+	 * @param string $error A message to show above the result.
+	 * @return string
+	 */
+	public static function view_check( $check, $error = '' ) {
+		$lists = self::check_lists( $check, $error );
+		$html  = '<div class="exup-v3-step-check">' . $lists['html'];
+
 		$html .= '<p class="mb-0">' . self::button( 'check', __( 'Check again', 'external-updates' ), 'btn btn-outline-primary' ) . ' ';
-		if ( ! $failed ) {
+		if ( ! $lists['failed'] ) {
 			// A failed requirement is a hard stop: there is nothing to continue to.
-			$html .= '<button type="button" class="btn btn-primary" data-exup-v3-show="confirm"' . ( $can_switch ? '' : ' disabled' ) . '>' . esc_html__( 'Continue', 'external-updates' ) . '</button>';
+			if ( $lists['can_switch'] ) {
+				$html .= '<a class="btn btn-primary" href="' . esc_url( self::upgrade_url() ) . '">' . esc_html__( 'Upgrade to version 3', 'external-updates' ) . '</a>';
+			} else {
+				$html .= '<button type="button" class="btn btn-primary" disabled>' . esc_html__( 'Upgrade to version 3', 'external-updates' ) . '</button>';
+			}
 		}
 		$html .= '</p></div>';
-
-		if ( $can_switch ) {
-			$html .= self::view_confirm();
-		}
 
 		return $html;
 	}
 
 	/**
-	 * State 3: the confirmation.
+	 * The address of the upgrade screen: the network admin on multisite.
 	 *
 	 * @return string
 	 */
-	public static function view_confirm() {
-		$html  = '<div class="exup-v3-step-confirm d-none">';
-		$html .= '<div class="alert alert-danger" role="alert">';
-		$html .= '<strong>' . esc_html__( 'This cannot be undone.', 'external-updates' ) . '</strong> ';
-		$html .= esc_html__( 'Updating to v3 migrates the database of this site, and a v3 plugin cannot be taken back to version 2. Restoring a full backup is the only way back.', 'external-updates' );
-		if ( self::looks_live() ) {
-			$html .= '<span class="d-block mt-2"><strong>' . esc_html__( 'This looks like a live site.', 'external-updates' ) . '</strong> ' . esc_html__( 'The v3 beta is meant for test and staging sites.', 'external-updates' ) . '</span>';
-		}
-		$html .= '</div>';
-		$html .= '<p>' . esc_html__( 'Switching only changes which versions this site is offered. The v3 versions then appear on the Updates screen and nothing is installed until you update.', 'external-updates' ) . '</p>';
-		$html .= '<div class="form-check mb-3">';
-		$html .= '<input type="checkbox" class="form-check-input exup-v3-confirm-box" id="exup-v3-confirm-box">';
-		$html .= '<label for="exup-v3-confirm-box">' . esc_html__( 'I have a full backup and understand this is one-way', 'external-updates' ) . '</label>';
-		$html .= '</div>';
-		$html .= '<p class="mb-0"><button type="button" class="btn btn-outline-primary" data-exup-v3-show="check">' . esc_html__( 'Back', 'external-updates' ) . '</button> ';
-		$html .= self::button( 'switch', __( 'Switch this site to v3 beta', 'external-updates' ), 'btn btn-danger exup-v3-switch', 'disabled' );
-		$html .= '</p></div>';
-
-		return $html;
+	public static function upgrade_url() {
+		return add_query_arg( 'page', self::UPGRADE_PAGE, is_multisite() ? network_admin_url( 'admin.php' ) : admin_url( 'admin.php' ) );
 	}
 
 	/**
 	 * The body after a request that failed before the API gave a result.
 	 *
 	 * @param WP_Error $error
+	 * @param string   $retry_url Where "Check again" leads, when it is a page load (the upgrade screen); empty for the card's own step.
 	 * @return string
 	 */
-	public static function view_error( $error ) {
+	public static function view_error( $error, $retry_url = '' ) {
 		if ( 'api_unauthorized' === $error->get_error_code() ) {
 			$message = __( 'The update server did not recognise this site. Disconnect it from AyeCode Connect and connect it again.', 'external-updates' );
 		} elseif ( in_array( $error->get_error_code(), array( 'api_error', 'no_token' ), true ) ) {
@@ -1005,13 +1224,17 @@ class External_Updates_V3 {
 			$message = __( 'The update server could not be reached. Please try again in a few minutes.', 'external-updates' );
 		}
 
-		return '<div class="alert alert-danger" role="alert">' . esc_html( $message ) . '</div><p class="mb-0">' . self::button( 'check', __( 'Check again', 'external-updates' ), 'btn btn-outline-primary' ) . '</p>';
+		$again = '' !== $retry_url
+			? '<a class="btn btn-outline-primary" href="' . esc_url( $retry_url ) . '">' . esc_html__( 'Check again', 'external-updates' ) . '</a>'
+			: self::button( 'check', __( 'Check again', 'external-updates' ), 'btn btn-outline-primary' );
+
+		return '<div class="alert alert-danger" role="alert">' . esc_html( $message ) . '</div><p class="mb-0">' . $again . '</p>';
 	}
 
 	/* ---------------- AJAX ---------------- */
 
 	/**
-	 * The card's AJAX steps: state (refresh the mirror), check, deactivate (a plugin with no v3 version), switch.
+	 * The card's AJAX steps: state (refresh the mirror), check, deactivate (a plugin with no v3 version). The switch is made by the upgrade screen.
 	 * Every step needs the nonce and the right to update plugins (a network admin on multisite, on the main site).
 	 */
 	public static function ajax() {
@@ -1038,16 +1261,12 @@ class External_Updates_V3 {
 		}
 
 		if ( 'deactivate' === $step ) {
-			$file    = isset( $_POST['plugin'] ) ? sanitize_text_field( wp_unslash( $_POST['plugin'] ) ) : '';
-			$plugins = get_plugins();
-			$items   = self::get_items();
+			$file = isset( $_POST['plugin'] ) ? sanitize_text_field( wp_unslash( $_POST['plugin'] ) ) : '';
 
-			// Only a plugin the last check listed as having no v3 version, and only for someone who may deactivate it.
-			if ( is_multisite() || ! isset( $plugins[ $file ] ) || ! isset( $items['plugins'][ $file ]['group'] ) || 'missing' !== $items['plugins'][ $file ]['group'] || ! current_user_can( 'deactivate_plugin', $file ) ) {
+			if ( ! self::deactivate_missing( $file ) ) {
 				wp_send_json_error( array( 'message' => __( 'This plugin cannot be deactivated from here. Deactivate it on the Plugins screen, then check again.', 'external-updates' ) ) );
 			}
 
-			deactivate_plugins( $file );
 			$step = 'check';
 		}
 
@@ -1061,34 +1280,27 @@ class External_Updates_V3 {
 			wp_send_json_success( array( 'html' => self::is_v3() ? self::view_status( self::get_card_data() ) : self::view_check( $check ) ) );
 		}
 
-		if ( 'switch' === $step ) {
-			if ( empty( $_POST['confirm'] ) ) {
-				wp_send_json_error( array( 'message' => __( 'Confirm that you have a full backup first.', 'external-updates' ) ) );
-			}
+		wp_send_json_error( array( 'message' => __( 'Unknown request.', 'external-updates' ) ), 400 );
+	}
 
-			$result = self::switch_channel();
+	/**
+	 * Deactivate a plugin that has no v3 version yet. Only a plugin the last check listed as such, and only for
+	 * someone who may deactivate it (never on multisite: the plugin may be active on any site of the network).
+	 *
+	 * @param string $file The plugin file.
+	 * @return bool true if it was deactivated
+	 */
+	public static function deactivate_missing( $file ) {
+		$plugins = get_plugins();
+		$items   = self::get_items();
 
-			if ( is_wp_error( $result ) ) {
-				$body = $result->get_error_data();
-				// A refusal (not eligible, nothing ready, requirements, an active plugin with no v3 version) comes
-				// with the whole check, so the lists are drawn again under its message.
-				if ( 'api_error' === $result->get_error_code() && is_array( $body ) && isset( $body['ready'] ) ) {
-					wp_send_json_success( array( 'html' => self::view_check( $body, $result->get_error_message() ) ) );
-				}
-				wp_send_json_success( array( 'html' => self::view_error( $result ) ) );
-			}
-
-			if ( ! self::is_v3() ) {
-				wp_send_json_success( array( 'html' => self::view_error( new WP_Error( 'api_bad_answer', 'Unexpected answer' ) ) ) );
-			}
-
-			// Only the channel has changed. A fresh update check puts the v3 versions on the Updates and Plugins screens.
-			self::force_update_check();
-
-			wp_send_json_success( array( 'html' => self::view_status( self::get_card_data() ) ) );
+		if ( is_multisite() || ! is_string( $file ) || ! isset( $plugins[ $file ] ) || ! isset( $items['plugins'][ $file ]['group'] ) || 'missing' !== $items['plugins'][ $file ]['group'] || ! current_user_can( 'deactivate_plugin', $file ) ) {
+			return false;
 		}
 
-		wp_send_json_error( array( 'message' => __( 'Unknown request.', 'external-updates' ) ), 400 );
+		deactivate_plugins( $file );
+
+		return true;
 	}
 
 	/**

@@ -56,6 +56,14 @@ class External_Updates_Admin {
 	private $version_info_cache = array();
 
 	/**
+	 * The API's answer for the cores of a stable site, asked for once per request: null if not asked yet, false if
+	 * there was no answer.
+	 *
+	 * @var object|false|null
+	 */
+	private $core_info = null;
+
+	/**
 	 * Flag if theme update check has run.
 	 *
 	 * @since    1.0.5
@@ -752,13 +760,16 @@ class External_Updates_Admin {
 			if ( empty( $package['Update URL'] ) || ! isset( $_transient_data->response[ $file ] ) ) {
 				continue;
 			}
-			$offer = (array) $_transient_data->response[ $file ];
-			$host  = isset( $offer['package'] ) && is_string( $offer['package'] ) ? strtolower( (string) wp_parse_url( $offer['package'], PHP_URL_HOST ) ) : '';
-			$id    = isset( $offer['id'] ) && is_string( $offer['id'] ) ? $offer['id'] : '';
-			if ( 'downloads.wordpress.org' === $host || 0 === strpos( $id, 'w.org/' ) ) {
+			if ( External_Updates_V3::is_wporg_offer( $_transient_data->response[ $file ] ) ) {
 				unset( $_transient_data->response[ $file ] );
 			}
 		}
+
+		// A site that is not on v3: its cores are not offered version 3 from WordPress.org either.
+		if ( 'plugin' === $type ) {
+			$_transient_data = External_Updates_V3::drop_core_v3_offers( $_transient_data );
+		}
+
 		return $_transient_data;
 	}
 
@@ -787,7 +798,7 @@ class External_Updates_Admin {
 			foreach ( $this->version_info_cache[ $type ] as $version_info ) {
 				$_transient_data = $this->process_update_transient_data( $version_info, $_transient_data, $type );
 			}
-			return $_transient_data;
+			return $this->merge_core_offers( $_transient_data, $type );
 		}
 		$this->version_info_cache[ $type ] = array();
 
@@ -877,7 +888,34 @@ class External_Updates_Admin {
 			}
 		}
 
-		return $_transient_data;
+		return $this->merge_core_offers( $_transient_data, $type );
+	}
+
+	/**
+	 * A site that is not on the v3 channel: ask the API for the AyeCode cores too, so version 2 fixes can keep coming
+	 * after WordPress.org has moved to 3.x. WordPress.org's offer wins unless the API has a newer 2.x one. An empty
+	 * answer, or none, changes nothing.
+	 *
+	 * @since 2.0.2
+	 *
+	 * @param object $_transient_data The update_plugins transient data.
+	 * @param string $type            plugin|theme
+	 * @return object
+	 */
+	private function merge_core_offers( $_transient_data, $type ) {
+		if ( 'plugin' !== $type || ! is_object( $_transient_data ) ) {
+			return $_transient_data;
+		}
+
+		if ( null === $this->core_info ) {
+			$this->core_info = false;
+			$cores           = External_Updates_V3::stable_cores();
+			if ( $cores && ! External_Updates_API::is_down() ) {
+				$this->core_info = External_Updates_API::check_updates( $cores, false );
+			}
+		}
+
+		return $this->core_info ? External_Updates_V3::choose_core_offers( $_transient_data, $this->core_info ) : $_transient_data;
 	}
 
 	public function readme_parse_content( $content = '' ) {
@@ -1728,7 +1766,12 @@ class External_Updates_Admin {
 		$license = '';
 		$beta    = false;
 
-		if ( ! empty( $extra['plugin'] ) || ! empty( $extra['theme'] ) ) {
+		// Stable site: a core offered from the API (a 2.x fix) has no update headers either.
+		$stable_core = ! $no_package && ! empty( $extra['plugin'] ) ? External_Updates_V3::stable_core_id( $extra['plugin'] ) : 0;
+
+		if ( $stable_core ) {
+			$item_id = $stable_core;
+		} elseif ( ! empty( $extra['plugin'] ) || ! empty( $extra['theme'] ) ) {
 			$type     = ! empty( $extra['plugin'] ) ? 'plugin' : 'theme';
 			$slug     = $extra[ $type ];
 			$packages = $this->get_packages_for_update( $type );

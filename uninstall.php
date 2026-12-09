@@ -35,3 +35,4 @@ delete_option( 'exup_site_token' );
 delete_option( 'exup_api_down_until' );
 delete_site_option( 'exup_v3_state' );
 delete_site_option( 'exup_v3_items' );
+delete_site_option( 'exup_v3_upgrade_run' );
