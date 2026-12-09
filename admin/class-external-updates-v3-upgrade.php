@@ -51,7 +51,7 @@ class External_Updates_V3_Upgrade {
 			return;
 		}
 
-		add_submenu_page(
+		$hook = add_submenu_page(
 			'options.php',
 			__( 'Upgrade to version 3', 'external-updates' ),
 			'',
@@ -59,6 +59,20 @@ class External_Updates_V3_Upgrade {
 			External_Updates_V3::UPGRADE_PAGE,
 			array( __CLASS__, 'render_page' )
 		);
+
+		// The page is drawn with AyeCode UI (Bootstrap) classes, and AyeCode UI only loads its styles on the screens
+		// it is told about. Without this the page is unstyled and its hidden sections (d-none) show.
+		if ( $hook ) {
+			add_filter(
+				'aui_screen_ids',
+				function ( $ids ) use ( $hook ) {
+					$ids   = (array) $ids;
+					$ids[] = $hook;
+					$ids[] = $hook . '-network';
+					return $ids;
+				}
+			);
+		}
 	}
 
 	/**
