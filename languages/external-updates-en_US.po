@@ -1,9 +1,9 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: WP Easy Updates 1.2.0\n"
+"Project-Id-Version: WP Easy Updates 2.0.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-08 18:47+0530\n"
-"PO-Revision-Date: 2026-10-08 18:47+0530\n"
+"POT-Creation-Date: 2026-12-09 19:00+0530\n"
+"PO-Revision-Date: 2026-12-09 19:00+0530\n"
 "Last-Translator: \n"
 "Language-Team: AyeCode Ltd <contact@ayecode.io>\n"
 "Language: en_US\n"
@@ -20,160 +20,191 @@ msgstr ""
 "X-Generator: Poedit 3.5\n"
 "X-Poedit-SearchPath-0: .\n"
 
-#: admin/class-external-updates-admin.php:310
-#: admin/class-external-updates-admin.php:323
-#: admin/class-external-updates-admin.php:360
-#: admin/class-external-updates-admin.php:401
-#: admin/class-external-updates-admin.php:441
-#: admin/class-external-updates-admin.php:483
-#: admin/class-external-updates-admin.php:566
-#: admin/class-external-updates-admin.php:575
-msgid "Something went wrong!"
-msgstr ""
-
-#: admin/class-external-updates-admin.php:319
-#: admin/class-external-updates-admin.php:397
+#: admin/class-external-updates-admin.php:327
+#: admin/class-external-updates-admin.php:366
+#: admin/class-external-updates-admin.php:415
+#: admin/class-external-updates-admin.php:456
 msgid "Licence activated!"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:321
-#: admin/class-external-updates-admin.php:399
-#: admin/class-external-updates-admin.php:481
-#: admin/class-external-updates-admin.php:573
+#: admin/class-external-updates-admin.php:357
+#: admin/class-external-updates-admin.php:370
+#: admin/class-external-updates-admin.php:407
+#: admin/class-external-updates-admin.php:460
+#: admin/class-external-updates-admin.php:500
+#: admin/class-external-updates-admin.php:553
+#: admin/class-external-updates-admin.php:602
+#: admin/class-external-updates-admin.php:691
+#: admin/class-external-updates-admin.php:700
+msgid "Something went wrong!"
+msgstr ""
+
+#: admin/class-external-updates-admin.php:368
+#: admin/class-external-updates-admin.php:458
+#: admin/class-external-updates-admin.php:551
+#: admin/class-external-updates-admin.php:594
+#: admin/class-external-updates-admin.php:595
+#: admin/class-external-updates-admin.php:698
 msgid "Licence key is invalid"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:479
-#: admin/class-external-updates-admin.php:571
+#: admin/class-external-updates-admin.php:509
+#: admin/class-external-updates-admin.php:549
+#: admin/class-external-updates-admin.php:658
+#: admin/class-external-updates-admin.php:696
 msgid "Licence deactivated!"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:554
+#: admin/class-external-updates-admin.php:509
+#: admin/class-external-updates-admin.php:658
+msgid "Licence was not active on this site."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:588
+msgid "Licence key has expired."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:589
+msgid "No activations left on this licence key."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:590
+#: admin/class-external-updates-admin.php:591
+msgid "Licence key is disabled."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:592
+#: admin/class-external-updates-admin.php:593
+msgid "This licence key is for a different product."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:679
 msgid "Could not connect to licence server."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1324
+#: admin/class-external-updates-admin.php:1706
 msgid "Plugin Name"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1327
-#, php-format
-msgid ""
-"A licence key is required to update, please enter it under the main site: "
-"Plugins > %s > Licence key."
+#: admin/class-external-updates-admin.php:1709
+msgid "Theme Name"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1330
-#, php-format
-msgid ""
-"A licence key is required to update, please enter it under: Plugins > %s > "
-"Licence key."
-msgstr ""
-
-#: admin/class-external-updates-admin.php:1335
-#: admin/class-external-updates-admin.php:1348
+#: admin/class-external-updates-admin.php:1724
 #, php-format
 msgid "%s ( more info ) %s"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1338
-msgid "Theme Name"
-msgstr ""
-
-#: admin/class-external-updates-admin.php:1341
+#: admin/class-external-updates-admin.php:1769
 #, php-format
-msgid ""
-"A licence key is required to update, please enter it under the main site: "
-"Themes > %s > Theme Details > Licence key."
+msgid "Themes > %s > Theme Details > Licence key (on the main site)"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1343
+#: admin/class-external-updates-admin.php:1770
 #, php-format
-msgid ""
-"A licence key is required to update, please enter it under: Themes > %s > "
-"Theme Details > Licence key."
+msgid "Themes > %s > Theme Details > Licence key"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1377
+#: admin/class-external-updates-admin.php:1773
+#, php-format
+msgid "Plugins > %s > Licence key (on the main site)"
+msgstr ""
+
+#: admin/class-external-updates-admin.php:1774
+#, php-format
+msgid "Plugins > %s > Licence key"
+msgstr ""
+
+#: admin/class-external-updates-admin.php:1779
+#, php-format
+msgid "%1$s The licence key is under: %2$s."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:1783
+#, php-format
+msgid "A licence key is required to update, please enter it under: %s."
+msgstr ""
+
+#: admin/class-external-updates-admin.php:1808
 msgid ""
 "This plugin requires a valid licence key to enable automatic updates. Please "
 "enter it on the plugins page of the main site where you use the plugin."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1379
+#: admin/class-external-updates-admin.php:1810
 msgid "This plugin requires a valid licence key to enable automatic updates."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1460
+#: admin/class-external-updates-admin.php:1891
 msgid "Unable to rename the update package folder."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1544
+#: admin/class-external-updates-admin.php:1975
 msgctxt "Plugin action link label."
 msgid "Licence key"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1549
-#: admin/class-external-updates-admin.php:1561
-#: admin/class-external-updates-admin.php:1573
+#: admin/class-external-updates-admin.php:1980
+#: admin/class-external-updates-admin.php:1992
+#: admin/class-external-updates-admin.php:2004
 msgid "Enter your licence key"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1550
-#: admin/class-external-updates-admin.php:1562
-#: admin/class-external-updates-admin.php:1574
+#: admin/class-external-updates-admin.php:1981
+#: admin/class-external-updates-admin.php:1993
+#: admin/class-external-updates-admin.php:2005
 msgid "Deactivate licence key"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1550
+#: admin/class-external-updates-admin.php:1981
 msgid "Deactivating..."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1550
-#: admin/class-external-updates-admin.php:1562
-#: admin/class-external-updates-admin.php:1574
+#: admin/class-external-updates-admin.php:1981
+#: admin/class-external-updates-admin.php:1993
+#: admin/class-external-updates-admin.php:2005
 msgid "Deactivate"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1551
-#: admin/class-external-updates-admin.php:1563
-#: admin/class-external-updates-admin.php:1575
+#: admin/class-external-updates-admin.php:1982
+#: admin/class-external-updates-admin.php:1994
+#: admin/class-external-updates-admin.php:2006
 msgid "Activate licence key"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1551
+#: admin/class-external-updates-admin.php:1982
 msgid "Activating..."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1551
-#: admin/class-external-updates-admin.php:1563
-#: admin/class-external-updates-admin.php:1575
+#: admin/class-external-updates-admin.php:1982
+#: admin/class-external-updates-admin.php:1994
+#: admin/class-external-updates-admin.php:2006
 msgid "Activate"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1556
+#: admin/class-external-updates-admin.php:1987
 msgid "A valid licence key is required to enable automatic updates."
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1623
+#: admin/class-external-updates-admin.php:2054
 #, php-format
 msgid "IMPORTANT UPGRADE NOTICE ( %s ):"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1653
+#: admin/class-external-updates-admin.php:2084
 #, php-format
 msgid "More information about %s"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1655
+#: admin/class-external-updates-admin.php:2086
 msgid "View details"
 msgstr ""
 
-#: admin/class-external-updates-admin.php:1711
-#: admin/class-external-updates-admin.php:1719
-#: admin/class-external-updates-admin.php:1726
-#: admin/class-external-updates-admin.php:1742
-#: admin/class-external-updates-admin.php:1750
-#: admin/class-external-updates-admin.php:1757
+#: admin/class-external-updates-admin.php:2142
+#: admin/class-external-updates-admin.php:2150
+#: admin/class-external-updates-admin.php:2157
+#: admin/class-external-updates-admin.php:2173
+#: admin/class-external-updates-admin.php:2181
+#: admin/class-external-updates-admin.php:2188
 msgid "Install"
 msgstr ""
