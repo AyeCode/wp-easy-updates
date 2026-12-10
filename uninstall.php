@@ -33,3 +33,6 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // The site token and the API state go; licence keys (exup_keys) stay, so a reinstall keeps the site licensed.
 delete_option( 'exup_site_token' );
 delete_option( 'exup_api_down_until' );
+delete_site_option( 'exup_v3_state' );
+delete_site_option( 'exup_v3_items' );
+delete_site_option( 'exup_v3_upgrade_run' );
