@@ -765,11 +765,6 @@ class External_Updates_Admin {
 			}
 		}
 
-		// A site that is not on v3: its cores are not offered version 3 from WordPress.org either.
-		if ( 'plugin' === $type ) {
-			$_transient_data = External_Updates_V3::drop_core_v3_offers( $_transient_data );
-		}
-
 		return $_transient_data;
 	}
 
@@ -893,7 +888,8 @@ class External_Updates_Admin {
 
 	/**
 	 * A site that is not on the v3 channel: ask the API for the AyeCode cores too, so version 2 fixes can keep coming
-	 * after WordPress.org has moved to 3.x. WordPress.org's offer wins unless the API has a newer 2.x one. An empty
+	 * after WordPress.org has moved to 3.x. WordPress.org's offer wins unless the API has a newer 2.x one, or
+	 * WordPress.org's is a 3.x one. An empty
 	 * answer, or none, changes nothing.
 	 *
 	 * @since 2.0.2

@@ -506,16 +506,24 @@ class External_Updates_V3 {
 	}
 
 	/**
-	 * Background auto-updates never apply the first v3 build of a plugin: that update migrates data and cannot be
-	 * undone, so it is always a deliberate click. Once the plugin is on v3, later v3 updates follow the site's own
-	 * auto-update setting.
+	 * Background auto-updates never take a plugin from version 2 to version 3: that update migrates data and cannot
+	 * be undone, so it is always a deliberate click. This covers the first v3 build of any plugin on the v3 channel,
+	 * and a 3.x offer for a core from anywhere (WordPress.org included) on a site that is not on it, with or without
+	 * AyeCode Connect. A manual update is only warned about (update_message()), never blocked. Once a plugin is on
+	 * v3, later v3 updates follow the site's own auto-update setting.
 	 *
 	 * @param bool|null $update Whether to update.
 	 * @param object    $item   The update offer.
 	 * @return bool|null
 	 */
 	public static function auto_update_plugin( $update, $item ) {
-		if ( ! is_object( $item ) || empty( $item->plugin ) || ! is_string( $item->plugin ) || ! isset( $item->v3_build ) || 'v3' !== $item->v3_build ) {
+		if ( ! is_object( $item ) || empty( $item->plugin ) || ! is_string( $item->plugin ) ) {
+			return $update;
+		}
+
+		$v3_offer   = isset( $item->v3_build ) && 'v3' === $item->v3_build;
+		$core_offer = in_array( dirname( $item->plugin ), self::core_folders(), true );
+		if ( ! $v3_offer && ! $core_offer ) {
 			return $update;
 		}
 
@@ -527,7 +535,22 @@ class External_Updates_V3 {
 		$installed = isset( $plugins[ $item->plugin ]['Version'] ) ? (string) $plugins[ $item->plugin ]['Version'] : '';
 		$new       = isset( $item->new_version ) && is_scalar( $item->new_version ) ? (string) $item->new_version : '';
 
-		return self::is_major_jump( $installed, $new ) ? false : $update;
+		if ( $v3_offer ) {
+			return self::is_major_jump( $installed, $new ) ? false : $update;
+		}
+
+		return self::crosses_to_v3( $installed, $new ) ? false : $update;
+	}
+
+	/**
+	 * True if an update takes a plugin from below version 3 to version 3 or higher.
+	 *
+	 * @param string $installed
+	 * @param string $new
+	 * @return bool
+	 */
+	public static function crosses_to_v3( $installed, $new ) {
+		return '' !== $installed && (int) $installed < 3 && (int) $new >= 3;
 	}
 
 	/* ---------------- stable site: the cores ---------------- */
@@ -548,9 +571,8 @@ class External_Updates_V3 {
 	}
 
 	/**
-	 * The AyeCode cores installed here below version 3, on a site that is not on the v3 channel. They are the plugins
-	 * whose updates are kept inside version 2: WordPress.org's 3.x offers for them are dropped (the upgrade screen is
-	 * the way up) and 2.x fixes can come from the API.
+	 * The AyeCode cores installed here below version 3, on a site that is not on the v3 channel. A 3.x offer for one
+	 * of them is never auto-updated and is warned about on the Plugins screen, and 2.x fixes can come from the API.
 	 *
 	 * @return array plugin file => package array for the API (slug, item_id, version, beta, license)
 	 */
@@ -600,35 +622,10 @@ class External_Updates_V3 {
 	}
 
 	/**
-	 * Stable site: take WordPress.org's offers of version 3 or higher for the cores out of the update transient, so the
-	 * upgrade screen is the only way up on a site WP Easy Updates looks after. Offers inside 2.x stay, and so does
-	 * every other plugin's offer.
-	 *
-	 * @param object $transient The update_plugins transient data.
-	 * @return object
-	 */
-	public static function drop_core_v3_offers( $transient ) {
-		if ( ! is_object( $transient ) || empty( $transient->response ) || ! is_array( $transient->response ) ) {
-			return $transient;
-		}
-
-		foreach ( self::stable_cores() as $file => $core ) {
-			if ( ! isset( $transient->response[ $file ] ) || ! self::is_wporg_offer( $transient->response[ $file ] ) ) {
-				continue;
-			}
-			$offer = (array) $transient->response[ $file ];
-			if ( isset( $offer['new_version'] ) && is_scalar( $offer['new_version'] ) && (int) $offer['new_version'] >= 3 ) {
-				unset( $transient->response[ $file ] );
-			}
-		}
-
-		return $transient;
-	}
-
-	/**
-	 * Stable site: where the API has a 2.x build of a core that is newer than the installed one and newer than the
-	 * WordPress.org offer that was kept (if any), offer the API's. Anything else leaves the transient as it was, so an
-	 * empty, held, 3.x or older answer changes nothing.
+	 * Stable site: where the API has a 2.x build of a core that is newer than the installed one, offer it in place of
+	 * WordPress.org's offer when that is older, or when it is a 3.x one (the 2.x fix is the safe update; the 3.x offer
+	 * comes back once the fix is installed). Anything else leaves the transient as it was, so an empty, held, 3.x or
+	 * older answer changes nothing.
 	 *
 	 * @param object       $transient The update_plugins transient data.
 	 * @param object|false $entries   The API's answer for the cores (slug => entry object), as check_updates() returns it.
@@ -651,8 +648,8 @@ class External_Updates_V3 {
 			}
 
 			$kept = isset( $transient->response[ $file ] ) ? (array) $transient->response[ $file ] : array();
-			if ( isset( $kept['new_version'] ) && is_scalar( $kept['new_version'] ) && version_compare( $new, (string) $kept['new_version'], '<=' ) ) {
-				continue; // WordPress.org's offer is as new or newer
+			if ( isset( $kept['new_version'] ) && is_scalar( $kept['new_version'] ) && (int) $kept['new_version'] < 3 && version_compare( $new, (string) $kept['new_version'], '<=' ) ) {
+				continue; // WordPress.org's 2.x offer is as new or newer
 			}
 
 			foreach ( array( 'icons', 'banners' ) as $field ) {
@@ -676,6 +673,37 @@ class External_Updates_V3 {
 		}
 
 		return $transient;
+	}
+
+	/**
+	 * Hook the warning under each core's row on the Plugins screen. Runs on load-plugins.php.
+	 */
+	public static function register_update_messages() {
+		foreach ( array_keys( self::stable_cores() ) as $file ) {
+			add_action( 'in_plugin_update_message-' . $file, array( __CLASS__, 'update_message' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * Stable site: under a 3.x offer for a core that is below version 3, say that it is a major update that changes
+	 * data and is not installed automatically, and lead to the upgrade screen when the site can use it.
+	 *
+	 * @param array  $plugin_data The plugin's data.
+	 * @param object $response    The update offer.
+	 */
+	public static function update_message( $plugin_data, $response ) {
+		$installed = isset( $plugin_data['Version'] ) ? (string) $plugin_data['Version'] : '';
+		$new       = is_object( $response ) && isset( $response->new_version ) && is_scalar( $response->new_version ) ? (string) $response->new_version : '';
+
+		if ( ! (bool) apply_filters( 'wp_easy_updates_v3_update_message', true, $plugin_data, $response ) || ! self::crosses_to_v3( $installed, $new ) ) {
+			return;
+		}
+
+		echo '<br><strong>' . esc_html__( 'Version 3 is a major update: it changes the data of this site and cannot be undone. Take a backup first. It is never installed by automatic updates.', 'external-updates' ) . '</strong>';
+
+		if ( '' !== External_Updates_API::request_token() && self::can_manage() ) {
+			echo ' ' . esc_html__( 'Your other AyeCode plugins have to move to version 3 with it:', 'external-updates' ) . ' <a href="' . esc_url( self::upgrade_url() ) . '">' . esc_html__( 'use the upgrade screen', 'external-updates' ) . '</a>.';
+		}
 	}
 
 	/* ---------------- the card ---------------- */
