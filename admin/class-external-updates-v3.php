@@ -51,6 +51,14 @@ class External_Updates_V3 {
 		'blockstrap-page-builder-blocks' => 9000005,
 	);
 
+	/**
+	 * The item ids of the free themes in the API (folder => id), as CORE_IDS is for the cores. WordPress.org hosts
+	 * them and they carry no "Update ID" header, so a copy installed from there is known by its folder.
+	 */
+	const THEME_IDS = array(
+		'blockstrap' => 9000006,
+	);
+
 	/** The mirror is refreshed from the card when it is older than this (seconds). */
 	const STATE_TTL = 600;
 
@@ -381,6 +389,63 @@ class External_Updates_V3 {
 			$package['Update ID']  = absint( $item['item_id'] );
 			$package['exup_v3']    = true;
 			$packages[ $file ]     = $package;
+		}
+
+		return $packages;
+	}
+
+	/**
+	 * v3 channel: the API id of a free core or theme that is asked for by name, so it is installed from the API and
+	 * never from WordPress.org, whose copy is the version 2 line. Only for one that is not installed: an installed one
+	 * is already managed through add_packages() or add_theme_packages().
+	 *
+	 * @param string $slug The folder name WordPress asks for, e.g. geodirectory or blockstrap.
+	 * @param string $type plugin|theme
+	 * @return int The item id, 0 when the site is not on v3 or the name is not one of ours.
+	 */
+	public static function install_id( $slug, $type ) {
+		if ( ! is_string( $slug ) || ! self::is_v3() ) {
+			return 0;
+		}
+
+		$ids = 'theme' === $type ? self::THEME_IDS : self::CORE_IDS;
+
+		return isset( $ids[ $slug ] ) ? (int) $ids[ $slug ] : 0;
+	}
+
+	/**
+	 * Shown when a free core or theme on a v3 site cannot be installed because the API did not answer.
+	 *
+	 * @return string
+	 */
+	public static function install_unreachable_message() {
+		return __( 'This site is on the AyeCode v3 beta, so this is only installed from the AyeCode update server, which could not be reached. Please try again later.', 'external-updates' );
+	}
+
+	/**
+	 * v3 channel: the free AyeCode themes (THEME_IDS) are managed through the API, as add_packages() does for the
+	 * cores. A theme that already carries update headers keeps them.
+	 *
+	 * @param array $packages theme folder => theme data, the themes that update through WP Easy Updates
+	 * @param array $all      theme folder => theme data, every installed theme
+	 * @return array
+	 */
+	public static function add_theme_packages( $packages, $all ) {
+		if ( ! self::is_v3() ) {
+			return $packages;
+		}
+
+		foreach ( self::THEME_IDS as $folder => $item_id ) {
+			if ( isset( $packages[ $folder ] ) || ! isset( $all[ $folder ] ) ) {
+				continue;
+			}
+
+			$package               = $all[ $folder ];
+			$package['version']    = isset( $package['Version'] ) ? $package['Version'] : '';
+			$package['Update URL'] = self::SOURCE;
+			$package['Update ID']  = $item_id;
+			$package['exup_v3']    = true;
+			$packages[ $folder ]   = $package;
 		}
 
 		return $packages;

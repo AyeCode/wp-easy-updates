@@ -979,9 +979,12 @@ class External_Updates_Admin {
 			}
 		}
 
-		// v3 channel: the AyeCode plugins without update headers (the free cores) are managed through the API too.
+		// v3 channel: the AyeCode plugins and themes without update headers (the free cores and themes) are managed
+		// through the API too.
 		if ( 'theme' !== $type ) {
 			$update_packages = External_Updates_V3::add_packages( $update_packages, $packages );
+		} else {
+			$update_packages = External_Updates_V3::add_theme_packages( $update_packages, $packages );
 		}
 
 		return $update_packages;
@@ -1450,6 +1453,12 @@ class External_Updates_Admin {
 		$asked = $slug;
 		$slug  = External_Updates_V3::plugin_for_slug( $slug, $plugins );
 
+		// v3 channel: a free core that is not installed yet comes from the API too, never from WordPress.org.
+		$v3_install = ! array_key_exists( $slug, $plugins ) ? External_Updates_V3::install_id( $asked, 'plugin' ) : 0;
+		if ( $v3_install ) {
+			$request_url = External_Updates_V3::SOURCE;
+		}
+
 		if ( ! array_key_exists( $slug, $plugins ) && ! $request_url ) {
 			return $data;
 		}
@@ -1458,7 +1467,9 @@ class External_Updates_Admin {
 		$update_id  = isset( $plugins[ $slug ]['Update ID'] ) ? absint( $plugins[ $slug ]['Update ID'] ) : 0;
 		$license    = isset( $_REQUEST['license'] ) && is_string( $_REQUEST['license'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['license'] ) ) : '';
 
-		if ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
+		if ( $v3_install ) {
+			$update_id = $v3_install;
+		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
 		}
 
@@ -1494,7 +1505,8 @@ class External_Updates_Admin {
 		}
 
 		if ( ! is_object( $data ) ) {
-			return $data;
+			// Nothing from the API: WordPress.org would answer next with the version 2 line, so stop here.
+			return $v3_install ? new WP_Error( 'v3_unreachable', External_Updates_V3::install_unreachable_message() ) : $data;
 		}
 
 		if ( External_Updates_V3::is_v3() && isset( $data->v3_build ) ) {
@@ -1575,6 +1587,12 @@ class External_Updates_Admin {
 		}
 		$themes      = $this->get_packages_for_update( 'theme' );
 
+		// v3 channel: a free theme that is not installed yet comes from the API too, never from WordPress.org.
+		$v3_install = ! array_key_exists( $slug, $themes ) ? External_Updates_V3::install_id( $slug, 'theme' ) : 0;
+		if ( $v3_install ) {
+			$request_url = External_Updates_V3::SOURCE;
+		}
+
 		if ( ! array_key_exists( $slug, $themes ) && ! $request_url ) {
 			return $data;
 		}
@@ -1583,7 +1601,9 @@ class External_Updates_Admin {
 		$update_id  = isset( $themes[ $slug ]['Update ID'] ) ? absint( $themes[ $slug ]['Update ID'] ) : 0;
 		$license    = isset( $_REQUEST['license'] ) && is_string( $_REQUEST['license'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['license'] ) ) : '';
 
-		if ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
+		if ( $v3_install ) {
+			$update_id = $v3_install;
+		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
 		}
 
@@ -1619,7 +1639,13 @@ class External_Updates_Admin {
 		}
 
 		if ( ! is_object( $data ) ) {
-			return $data;
+			// Nothing from the API: WordPress.org would answer next with the version 2 line, so stop here.
+			return $v3_install ? new WP_Error( 'v3_unreachable', External_Updates_V3::install_unreachable_message() ) : $data;
+		}
+
+		// v3 channel: a theme with no v3 build yet cannot be installed. Say so instead of "no package".
+		if ( $v3_install && isset( $data->v3_build ) && 'v3' !== $data->v3_build ) {
+			return new WP_Error( 'v3_no_build', External_Updates_V3::no_build_message( isset( $data->name ) && is_string( $data->name ) && '' !== $data->name ? $data->name : $slug ) );
 		}
 
 		// An install from this screen downloads in the same request: remember which item its API link is for.
@@ -1740,11 +1766,15 @@ class External_Updates_Admin {
 
 		$extra = isset( $options['hook_extra'] ) && is_array( $options['hook_extra'] ) ? $options['hook_extra'] : array();
 
-		// v3 channel: a plugin that updates through the API there but has no update headers (the free cores).
+		// v3 channel: a plugin or theme that updates through the API there but has no update headers (the free cores
+		// and themes).
 		$v3_item = false;
-		if ( ! empty( $extra['plugin'] ) && is_string( $extra['plugin'] ) && External_Updates_V3::is_v3() ) {
-			$v3_packages = $this->get_packages_for_update( 'plugin' );
-			$v3_item     = ! empty( $v3_packages[ $extra['plugin'] ]['exup_v3'] );
+		foreach ( array( 'plugin', 'theme' ) as $v3_type ) {
+			if ( ! empty( $extra[ $v3_type ] ) && is_string( $extra[ $v3_type ] ) && External_Updates_V3::is_v3() ) {
+				$v3_packages = $this->get_packages_for_update( $v3_type );
+				$v3_item     = ! empty( $v3_packages[ $extra[ $v3_type ] ]['exup_v3'] );
+				break;
+			}
 		}
 
 		$no_package = empty( $options['package'] );
@@ -1757,7 +1787,7 @@ class External_Updates_Admin {
 			// before the switch) is dropped here, so its version 2 zip cannot be installed over a v3 site.
 			$options['package']        = '';
 			$no_package                = true;
-			$this->package_error       = __( 'This site is on the AyeCode v3 beta, so this plugin only updates from the AyeCode update server, which could not be reached. Please try again later.', 'external-updates' );
+			$this->package_error       = __( 'This site is on the AyeCode v3 beta, so this only updates from the AyeCode update server, which could not be reached. Please try again later.', 'external-updates' );
 			$this->package_error_plain = true;
 		}
 		$item_id = 0;

@@ -71,6 +71,10 @@ Yes, this will work as normal, for github the info will be limited to the releas
 
 == Changelog ==
 
+= 2.0.3 - TBD =
+* On the v3 channel the BlockStrap theme updates from api.ayecode.io instead of WordPress.org, recognised by its folder like the free cores - ADDED
+* On the v3 channel a free core or the BlockStrap theme that is not installed yet is installed from api.ayecode.io (the kit setup, the extensions screens, Plugins > Add New), never the version 2 copy from WordPress.org; with no v3 version yet, or no answer from the API, the install is refused with a message - ADDED
+
 = 2.0.2 - 2026-12-17 =
 * The account address in an update error is a link that opens in a new tab - CHANGED
 * AyeCode v3 beta channel: a site that has been allowed the beta can check itself for v3 from the AyeCode Connect settings screen (Connect 2 and Connect 3) and move to v3 from the upgrade screen. It is one way - ADDED
