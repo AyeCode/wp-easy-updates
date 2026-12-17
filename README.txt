@@ -3,8 +3,8 @@ Contributors: stiofansisland, paoltaia, ayecode
 Donate link: https://ayecode.io/
 Tags: EDD, github, updates, external updates, development
 Requires at least: 6.0
-Tested up to: 7.1
-Stable tag: 2.0.1
+Tested up to: 7.2
+Stable tag: 2.0.2
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -71,7 +71,7 @@ Yes, this will work as normal, for github the info will be limited to the releas
 
 == Changelog ==
 
-= 2.0.2 - TBD =
+= 2.0.2 - 2026-12-09 =
 * The account address in an update error is a link that opens in a new tab - CHANGED
 * AyeCode v3 beta channel: a site that has been allowed the beta can check itself for v3 from the AyeCode Connect settings screen (Connect 2 and Connect 3) and move to v3 from the upgrade screen. It is one way - ADDED
 * On the v3 channel the free cores (GeoDirectory, UsersWP, GetPaid, BlockStrap) update from api.ayecode.io instead of WordPress.org, and a plugin with no v3 version yet is held: no update is offered for it until its v3 version is released - ADDED
