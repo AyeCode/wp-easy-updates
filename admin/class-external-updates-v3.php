@@ -25,6 +25,9 @@ class External_Updates_V3 {
 	/** The site's AyeCode plugins as the last check grouped them: time, plugins (file => group, item_id, name ...). */
 	const OPTION_ITEMS = 'exup_v3_items';
 
+	/** The AyeCode plugins WordPress.org hosts (folder => item id), as the API last listed them for this v3 site. */
+	const OPTION_WPORG = 'exup_v3_wporg';
+
 	const NONCE = 'exup-v3';
 
 	/** The page slug of AyeCode Connect's settings screen. */
@@ -121,6 +124,19 @@ class External_Updates_V3 {
 			'time'       => time(),
 		);
 
+		// A v3 site's answer lists the AyeCode plugins WordPress.org hosts: kept apart, written only when it changes.
+		if ( 'v3' === $new['channel'] && isset( $v3['wporg'] ) && is_array( $v3['wporg'] ) ) {
+			$wporg = array();
+			foreach ( $v3['wporg'] as $folder => $item_id ) {
+				if ( is_string( $folder ) && preg_match( '/^[a-z0-9_-]+$/', $folder ) && absint( $item_id ) ) {
+					$wporg[ $folder ] = absint( $item_id );
+				}
+			}
+			if ( $wporg !== get_site_option( self::OPTION_WPORG, array() ) ) {
+				update_site_option( self::OPTION_WPORG, $wporg );
+			}
+		}
+
 		$changed = $old['eligible'] !== $new['eligible'] || $old['channel'] !== $new['channel'] || $old['channel_at'] !== $new['channel_at'];
 		if ( ! $changed && $new['time'] - $old['time'] < self::STATE_TTL ) {
 			return; // nothing new: no write on every update check
@@ -131,6 +147,7 @@ class External_Updates_V3 {
 		// Back on stable (a support reset, or the site was disconnected): the snapshot belongs to the v3 channel.
 		if ( 'v3' === $old['channel'] && 'v3' !== $new['channel'] ) {
 			delete_site_option( self::OPTION_ITEMS );
+			delete_site_option( self::OPTION_WPORG );
 		}
 	}
 
@@ -395,7 +412,18 @@ class External_Updates_V3 {
 	}
 
 	/**
-	 * v3 channel: the API id of a free core or theme that is asked for by name, so it is installed from the API and
+	 * The AyeCode plugins WordPress.org hosts (folder => item id): the API's list for this v3 site, and the cores.
+	 *
+	 * @return array
+	 */
+	public static function wporg_plugins() {
+		$wporg = get_site_option( self::OPTION_WPORG, array() );
+
+		return ( is_array( $wporg ) ? $wporg : array() ) + self::CORE_IDS;
+	}
+
+	/**
+	 * v3 channel: the API id of a free core, free add-on or theme that is asked for by name, so it is installed from the API and
 	 * never from WordPress.org, whose copy is the version 2 line. Only for one that is not installed: an installed one
 	 * is already managed through add_packages() or add_theme_packages().
 	 *
@@ -408,7 +436,9 @@ class External_Updates_V3 {
 			return 0;
 		}
 
-		$ids = 'theme' === $type ? self::THEME_IDS : self::CORE_IDS;
+		// Plugins: the API's list of the AyeCode plugins WordPress.org hosts (cores and free add-ons), with the cores
+		// built in for before the first answer arrives.
+		$ids = 'theme' === $type ? self::THEME_IDS : self::wporg_plugins();
 
 		return isset( $ids[ $slug ] ) ? (int) $ids[ $slug ] : 0;
 	}
