@@ -72,7 +72,6 @@ Yes, this will work as normal, for github the info will be limited to the releas
 == Changelog ==
 
 = 2.0.3 - TBD =
-* The AyeCode extensions screens (settings framework) can pass the store and item id with the plugin or theme lookup itself, so an add-on picked there installs from api.ayecode.io (its v3 build on a v3 site, its licence checked) - ADDED
 * On the v3 channel the API's list of the AyeCode plugins WordPress.org hosts (the cores and the free add-ons such as Events, Stripe, Wallet and Quotes) decides what is installed from api.ayecode.io instead of WordPress.org, so a new free add-on needs no plugin release - ADDED
 * On the v3 channel the BlockStrap theme updates from api.ayecode.io instead of WordPress.org, recognised by its folder like the free cores - ADDED
 * On the v3 channel a free core or the BlockStrap theme that is not installed yet is installed from api.ayecode.io (the kit setup, the extensions screens, Plugins > Add New), never the version 2 copy from WordPress.org; with no v3 version yet, or no answer from the API, the install is refused with a message - ADDED

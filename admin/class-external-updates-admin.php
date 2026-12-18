@@ -1443,10 +1443,6 @@ class External_Updates_Admin {
 
 		$slug        = $args->slug;
 		$request_url = isset( $_REQUEST['update_url'] ) && is_string( $_REQUEST['update_url'] ) ? esc_url_raw( wp_unslash( $_REQUEST['update_url'] ) ) : '';
-		// The AyeCode extensions screens (settings framework) pass the store and item id with the lookup itself.
-		if ( ! $request_url && isset( $args->update_url ) && is_string( $args->update_url ) ) {
-			$request_url = esc_url_raw( $args->update_url );
-		}
 		// A link can carry any update_url, so only AyeCode's own stores are asked for an item that is not installed.
 		if ( $request_url && ! External_Updates_API::is_ours( $request_url ) ) {
 			$request_url = '';
@@ -1475,8 +1471,6 @@ class External_Updates_Admin {
 			$update_id = $v3_install;
 		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
-		} elseif ( ! $update_id && $request_url && isset( $args->item_id ) ) {
-			$update_id = absint( $args->item_id );
 		}
 
 		$update_array = array(
@@ -1587,10 +1581,6 @@ class External_Updates_Admin {
 
 		$slug        = $args->slug;
 		$request_url = isset( $_REQUEST['update_url'] ) && is_string( $_REQUEST['update_url'] ) ? esc_url_raw( wp_unslash( $_REQUEST['update_url'] ) ) : '';
-		// The AyeCode extensions screens (settings framework) pass the store and item id with the lookup itself.
-		if ( ! $request_url && isset( $args->update_url ) && is_string( $args->update_url ) ) {
-			$request_url = esc_url_raw( $args->update_url );
-		}
 		// A link can carry any update_url, so only AyeCode's own stores are asked for an item that is not installed.
 		if ( $request_url && ! External_Updates_API::is_ours( $request_url ) ) {
 			$request_url = '';
@@ -1615,8 +1605,6 @@ class External_Updates_Admin {
 			$update_id = $v3_install;
 		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
-		} elseif ( ! $update_id && $request_url && isset( $args->item_id ) ) {
-			$update_id = absint( $args->item_id );
 		}
 
 		$update_array = array(
