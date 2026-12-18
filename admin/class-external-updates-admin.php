@@ -49,6 +49,14 @@ class External_Updates_Admin {
 	private $has_plugin_check_run;
 
 	/**
+	 * The store and item id of an add-on being installed from an AyeCode extensions screen (settings framework), for
+	 * the plugins_api/themes_api lookup that install makes. Null otherwise.
+	 *
+	 * @var array|null
+	 */
+	private $extension_install = null;
+
+	/**
 	 * Version info fetched in this request, per type, replayed on later filter runs.
 	 *
 	 * @var array
@@ -1427,6 +1435,93 @@ class External_Updates_Admin {
 	}
 
 	/**
+	 * Installs and activates an add-on picked on an AyeCode extensions screen (the settings framework asks through
+	 * ayecode_sf_pre_install_extension). The download comes from the item's store through the API like any install
+	 * here: its v3 build on a v3 site, its licence checked. Items from WordPress.org, and items not from an AyeCode
+	 * store, are left to the screen.
+	 *
+	 * @param mixed  $result    An earlier answer, passed on untouched.
+	 * @param object $item_data The screen's item: info.id, info.source (the store host), info.edd_slug (the folder), type.
+	 *
+	 * @return true|WP_Error|null True when installed and activated; null when there is no download for this site
+	 *                            (the screen then shows its purchase guidance) or the item is not ours.
+	 */
+	public function sf_install_extension( $result, $item_data ) {
+		if ( null !== $result || ! is_object( $item_data ) || ! isset( $item_data->info ) || ! is_object( $item_data->info ) ) {
+			return $result;
+		}
+
+		$info    = $item_data->info;
+		$item_id = isset( $info->id ) ? absint( $info->id ) : 0;
+		$source  = isset( $info->source ) && is_string( $info->source ) ? strtolower( $info->source ) : '';
+		$store   = '' !== $source && 'wp.org' !== $source ? esc_url_raw( 'https://' . $source . '/' ) : '';
+		$folder  = ! empty( $info->edd_slug ) ? sanitize_key( $info->edd_slug ) : ( ! empty( $info->slug ) ? sanitize_key( $info->slug ) : '' );
+		$type    = isset( $item_data->type ) && 'theme' === $item_data->type ? 'theme' : 'plugin';
+
+		if ( ! $item_id || '' === $folder || ! $store || ! External_Updates_API::is_ours( $store ) ) {
+			return $result;
+		}
+
+		if ( ! current_user_can( 'theme' === $type ? 'install_themes' : 'install_plugins' ) ) {
+			return new WP_Error( 'wpeu_cannot_install', __( 'You do not have permission to install items.', 'external-updates' ) );
+		}
+
+		include_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		include_once ABSPATH . 'wp-admin/includes/file.php';
+		include_once ABSPATH . 'wp-admin/includes/plugin.php';
+		include_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+		include_once ABSPATH . 'wp-admin/includes/theme.php';
+
+		$this->extension_install = array( 'update_url' => $store, 'item_id' => $item_id );
+		$fields                  = array( 'short_description' => false, 'sections' => false );
+		$api                     = 'theme' === $type ? themes_api( 'theme_information', (object) array( 'slug' => $folder, 'fields' => $fields ) ) : plugins_api( 'plugin_information', array( 'slug' => $folder, 'fields' => $fields ) );
+		$this->extension_install = null;
+
+		if ( is_wp_error( $api ) ) {
+			return $api;
+		}
+
+		// No download: no licence covers this site, which the screen's purchase guidance explains.
+		if ( ! is_object( $api ) || empty( $api->download_link ) ) {
+			return null;
+		}
+
+		$skin     = new WP_Ajax_Upgrader_Skin();
+		$upgrader = 'theme' === $type ? new Theme_Upgrader( $skin ) : new Plugin_Upgrader( $skin );
+		$done     = $upgrader->install( $api->download_link );
+
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		if ( is_wp_error( $skin->result ) ) {
+			return $skin->result;
+		}
+		if ( ! $done ) {
+			return new WP_Error( 'wpeu_install_failed', __( 'The download could not be installed.', 'external-updates' ) );
+		}
+
+		if ( 'theme' === $type ) {
+			if ( ! current_user_can( 'switch_themes' ) ) {
+				return true;
+			}
+			switch_theme( $folder );
+
+			return true;
+		}
+
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return true;
+		}
+		$file = $upgrader->plugin_info();
+		if ( ! $file ) {
+			return new WP_Error( 'wpeu_plugin_missing', __( 'The plugin was installed but could not be found to activate.', 'external-updates' ) );
+		}
+		$active = activate_plugin( $file );
+
+		return is_wp_error( $active ) ? $active : true;
+	}
+
+	/**
 	 * Updates information on the "View version x.x details" page with custom data.
 	 *
 	 * @uses api_request()
@@ -1443,6 +1538,9 @@ class External_Updates_Admin {
 
 		$slug        = $args->slug;
 		$request_url = isset( $_REQUEST['update_url'] ) && is_string( $_REQUEST['update_url'] ) ? esc_url_raw( wp_unslash( $_REQUEST['update_url'] ) ) : '';
+		if ( $this->extension_install ) {
+			$request_url = $this->extension_install['update_url'];
+		}
 		// A link can carry any update_url, so only AyeCode's own stores are asked for an item that is not installed.
 		if ( $request_url && ! External_Updates_API::is_ours( $request_url ) ) {
 			$request_url = '';
@@ -1469,6 +1567,8 @@ class External_Updates_Admin {
 
 		if ( $v3_install ) {
 			$update_id = $v3_install;
+		} elseif ( ! $update_id && $this->extension_install ) {
+			$update_id = $this->extension_install['item_id'];
 		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
 		}
@@ -1581,6 +1681,9 @@ class External_Updates_Admin {
 
 		$slug        = $args->slug;
 		$request_url = isset( $_REQUEST['update_url'] ) && is_string( $_REQUEST['update_url'] ) ? esc_url_raw( wp_unslash( $_REQUEST['update_url'] ) ) : '';
+		if ( $this->extension_install ) {
+			$request_url = $this->extension_install['update_url'];
+		}
 		// A link can carry any update_url, so only AyeCode's own stores are asked for an item that is not installed.
 		if ( $request_url && ! External_Updates_API::is_ours( $request_url ) ) {
 			$request_url = '';
@@ -1603,6 +1706,8 @@ class External_Updates_Admin {
 
 		if ( $v3_install ) {
 			$update_id = $v3_install;
+		} elseif ( ! $update_id && $this->extension_install ) {
+			$update_id = $this->extension_install['item_id'];
 		} elseif ( ! $update_id && isset( $_REQUEST['item_id'] ) ) {
 			$update_id = absint( $_REQUEST['item_id'] );
 		}
