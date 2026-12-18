@@ -4,7 +4,7 @@ Donate link: https://ayecode.io/
 Tags: EDD, github, updates, external updates, development
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -71,7 +71,7 @@ Yes, this will work as normal, for github the info will be limited to the releas
 
 == Changelog ==
 
-= 2.0.3 - TBD =
+= 2.0.3 - 2026-12-18 =
 * The AyeCode extensions screens (settings framework 3.0.7-beta and later) hand add-on installs to WP Easy Updates, which installs from api.ayecode.io (the v3 build on a v3 site, the licence checked) and activates; with no licence for the site the screen shows its purchase guidance - ADDED
 * On the v3 channel the API's list of the AyeCode plugins WordPress.org hosts (the cores and the free add-ons such as Events, Stripe, Wallet and Quotes) decides what is installed from api.ayecode.io instead of WordPress.org, so a new free add-on needs no plugin release - ADDED
 * On the v3 channel the BlockStrap theme updates from api.ayecode.io instead of WordPress.org, recognised by its folder like the free cores - ADDED
